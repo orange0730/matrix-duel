@@ -69,19 +69,11 @@
             <div class="control-panel" id="control-panel">
                 <div class="status" id="action-status">請選擇本回合行動</div>
                 <div class="action-buttons" id="action-buttons-group">
-                    <div class="inner-select-group">
-                        <button onclick="prepareInnerMove('assault')" class="btn-inner">變陣：突擊兵 (A)</button>
-                        <button onclick="prepareInnerMove('defense')" class="btn-inner">變陣：防禦兵 (D)</button>
-                    </div>
-                    <button onclick="sendAction('CHARGE')" class="btn-charge">突擊兵 衝鋒</button>
-                    
-                    <div class="move-grid">
-                        <div></div>
-                        <button onclick="sendAction('MOVE_UP')">前進</button>
-                        <div></div>
-                        <button onclick="sendAction('MOVE_LEFT')">左移</button>
-                        <button onclick="sendAction('MOVE_DOWN')">後退</button>
-                        <button onclick="sendAction('MOVE_RIGHT')">右移</button>
+                    <button onclick="sendAction('CHARGE')" class="btn-charge">突擊兵 衝鋒 (CHARGE)</button>
+                    <div class="action-tip">
+                        💡 <b>操作提示：</b><br>
+                        1. 點擊你的 <b>國王(K)</b>：顯示前後左右大移動位置，再點擊高亮格以移動整個方陣。<br>
+                        2. 點擊 <b>突擊兵(A)</b> 或 <b>防禦兵(D)</b>：顯示周圍變陣位置，再點擊高亮格進行變陣位移。
                     </div>
                 </div>
                 <div id="log" class="battle-log">等待雙方就緒...</div>

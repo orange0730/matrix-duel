@@ -7,7 +7,8 @@ let myRole = null;
 let currentRoomId = null;
 let gameState = null;
 let isGameOver = false;
-let innerMoveSetup = { active: false, piece: null };
+let selectedPiece = null; // 'king' | 'assault' | 'defense' | null
+let controlsLocked = false;
 let timerInterval = null;
 let localHistory = [];
 
@@ -40,7 +41,8 @@ function backToLobby() {
     document.getElementById('game-stage').style.display = 'none';
     document.getElementById('lobby-status').innerText = '';
     document.querySelectorAll('.action-buttons button').forEach(btn => btn.disabled = false);
-    cancelInnerMoveSetup();
+    selectedPiece = null;
+    controlsLocked = false;
     
     // 請求最新歷史紀錄與進行中遊戲
     socket.emit('requestHistory');
@@ -101,7 +103,8 @@ socket.on('gameStart', (data) => {
     currentRoomId = data.roomId;
     gameState = data.state;
     isGameOver = false;
-    innerMoveSetup = { active: false, piece: null };
+    selectedPiece = null;
+    controlsLocked = false;
     
     document.getElementById('lobby').style.display = 'none';
     document.getElementById('game-stage').style.display = 'block';
@@ -124,40 +127,28 @@ socket.on('gameStart', (data) => {
 
 // ---- 遊戲操作與提交 ----
 function sendAction(action) {
-    if (isGameOver) return;
-    cancelInnerMoveSetup();
+    if (isGameOver || controlsLocked) return;
     socket.emit('submitAction', { roomId: currentRoomId, action: action });
     lockControls('已蓋牌，等待對方交牌...');
 }
 
-function prepareInnerMove(pieceType) {
-    if (isGameOver) return;
-    innerMoveSetup.active = true;
-    innerMoveSetup.piece = pieceType;
-    document.getElementById('action-status').innerText = `選取棋盤亮區以完成變陣`;
-    renderBoard();
-}
-
-// 點擊變陣取消
-function cancelInnerMoveSetup() {
-    innerMoveSetup.active = false;
-    innerMoveSetup.piece = null;
-}
-
+// 變動位置並提交變陣
 function selectTargetGrid(offsetX, offsetY) {
-    if (!innerMoveSetup.active) return;
+    if (!selectedPiece || controlsLocked) return;
     const actionPayload = {
         type: 'INNER',
-        payload: { piece: innerMoveSetup.piece, targetOffset: { x: offsetX, y: offsetY } }
+        payload: { piece: selectedPiece, targetOffset: { x: offsetX, y: offsetY } }
     };
     socket.emit('submitAction', { roomId: currentRoomId, action: actionPayload });
-    cancelInnerMoveSetup();
     lockControls('已蓋牌，等待對方交牌...');
 }
 
 function lockControls(msg) {
     document.getElementById('action-status').innerText = msg;
     document.querySelectorAll('.action-buttons button').forEach(btn => btn.disabled = true);
+    controlsLocked = true;
+    selectedPiece = null;
+    renderBoard();
 }
 
 socket.on('opponentReady', (data) => {
@@ -174,12 +165,11 @@ socket.on('opponentReady', (data) => {
 socket.on('roundResolved', (result) => {
     gameState = result.gameState;
     document.getElementById('log').innerText = result.log;
-    renderBoard();
-    
     stopClientTimer();
     
     if (result.gameOver) {
         isGameOver = true;
+        selectedPiece = null;
         document.getElementById('action-status').innerText = '🏁 對局結束';
         document.getElementById('action-status').style.color = '#ef4444';
         document.getElementById('action-buttons-group').style.display = 'none';
@@ -191,8 +181,11 @@ socket.on('roundResolved', (result) => {
             document.getElementById('action-status').innerText = '請選擇本回合行動';
             document.getElementById('action-status').style.color = '#10b981';
             document.querySelectorAll('.action-buttons button').forEach(btn => btn.disabled = false);
+            controlsLocked = false;
+            selectedPiece = null;
         }
     }
+    renderBoard();
 });
 
 // ---- 觀戰功能前端處理 ----
@@ -406,15 +399,16 @@ function getPieceSVG(type, team) {
                     <feComposite in="SourceGraphic" in2="blur" operator="over" />
                 </filter>
             </defs>
-            <!-- Outer segmented ring -->
-            <circle cx="50" cy="50" r="42" stroke="${color}" stroke-width="2" fill="none" opacity="0.3" />
-            <circle cx="50" cy="50" r="36" stroke="${color}" stroke-width="2.5" fill="none" stroke-dasharray="14 10" filter="url(#glow-${team})" />
-            <!-- Central core matrix (Diamond inside cross) -->
-            <line x1="50" y1="20" x2="50" y2="80" stroke="${color}" stroke-width="2.5" opacity="0.8" />
-            <line x1="20" y1="50" x2="80" y2="50" stroke="${color}" stroke-width="2.5" opacity="0.8" />
-            <polygon points="50,26 74,50 50,74 26,50" fill="${color}" opacity="0.9" />
-            <polygon points="50,34 66,50 50,66 34,50" fill="#ffffff" />
-            <circle cx="50" cy="50" r="4" fill="${color}" />
+            <circle cx="50" cy="50" r="42" stroke="${color}" stroke-width="1.5" fill="none" opacity="0.2" />
+            <!-- Crown Shape -->
+            <path d="M 25,72 L 25,36 L 37.5,50 L 50,22 L 62.5,50 L 75,36 L 75,72 Z" fill="${color}" opacity="0.9" filter="url(#glow-${team})" />
+            <line x1="25" y1="72" x2="75" y2="72" stroke="#ffffff" stroke-width="3.5" />
+            <line x1="25" y1="66" x2="75" y2="66" stroke="${color}" stroke-width="2.5" />
+            <!-- Crown Jewels (tip circles) -->
+            <circle cx="25" cy="36" r="3.5" fill="#ffffff" />
+            <circle cx="50" cy="22" r="4.5" fill="#ffffff" />
+            <circle cx="75" cy="36" r="3.5" fill="#ffffff" />
+            <circle cx="50" cy="52" r="5" fill="#ffffff" />
         </svg>
         `;
     } else if (type === 'assault') {
@@ -426,14 +420,16 @@ function getPieceSVG(type, team) {
                     <feComposite in="SourceGraphic" in2="blur" operator="over" />
                 </filter>
             </defs>
-            <!-- Sharp triangle / Delta Shard -->
-            <polygon points="50,14 84,78 16,78" stroke="${color}" stroke-width="2.5" fill="none" filter="url(#glow-${team})" />
-            <!-- Inner charging spearhead -->
-            <polygon points="50,30 70,70 50,60 30,70" fill="${color}" opacity="0.9" />
-            <!-- Acceleration thrust lines -->
-            <line x1="50" y1="14" x2="50" y2="60" stroke="#ffffff" stroke-width="2.5" />
-            <line x1="38" y1="68" x2="26" y2="78" stroke="${color}" stroke-width="1.5" opacity="0.6" />
-            <line x1="62" y1="68" x2="74" y2="78" stroke="${color}" stroke-width="1.5" opacity="0.6" />
+            <circle cx="50" cy="50" r="42" stroke="${color}" stroke-width="1.5" fill="none" opacity="0.2" />
+            <!-- Spearhead (Spear Triangle top) -->
+            <polygon points="50,13 65,45 50,38 35,45" fill="${color}" opacity="0.9" filter="url(#glow-${team})" />
+            <!-- Spear shaft -->
+            <line x1="50" y1="38" x2="50" y2="84" stroke="${color}" stroke-width="3.5" filter="url(#glow-${team})" />
+            <line x1="50" y1="13" x2="50" y2="65" stroke="#ffffff" stroke-width="2" />
+            <!-- Crossguard / Hilt -->
+            <path d="M 32,46 Q 50,54 68,46" fill="none" stroke="#ffffff" stroke-width="2.5" />
+            <!-- Side blades/spikes -->
+            <path d="M 42,42 L 30,52 M 58,42 L 70,52" stroke="${color}" stroke-width="2.2" />
         </svg>
         `;
     } else if (type === 'defense') {
@@ -445,14 +441,14 @@ function getPieceSVG(type, team) {
                     <feComposite in="SourceGraphic" in2="blur" operator="over" />
                 </filter>
             </defs>
-            <!-- Hexagonal fortress boundary -->
-            <polygon points="50,13 83,32 83,70 50,89 17,70 17,32" stroke="${color}" stroke-width="2.5" fill="none" filter="url(#glow-${team})" />
-            <!-- Inner honeycomb shield gate -->
-            <polygon points="50,23 74,37 74,65 50,79 26,65 26,37" fill="${color}" opacity="0.8" />
-            <!-- Structural shield lines -->
-            <line x1="50" y1="13" x2="50" y2="89" stroke="#ffffff" stroke-width="2" opacity="0.7" />
-            <line x1="17" y1="32" x2="83" y2="70" stroke="#ffffff" stroke-width="1.5" opacity="0.4" />
-            <line x1="17" y1="70" x2="83" y2="32" stroke="#ffffff" stroke-width="1.5" opacity="0.4" />
+            <circle cx="50" cy="50" r="42" stroke="${color}" stroke-width="1.5" fill="none" opacity="0.2" />
+            <!-- Shield Outline -->
+            <path d="M 22,22 L 78,22 C 78,55 50,85 50,85 C 50,85 22,55 22,22 Z" stroke="${color}" stroke-width="3.5" fill="none" filter="url(#glow-${team})" />
+            <!-- Inner Solid Shield -->
+            <path d="M 29,28 L 71,28 C 71,51 50,74 50,74 C 50,74 29,51 29,28 Z" fill="${color}" opacity="0.8" />
+            <!-- Cross details -->
+            <line x1="50" y1="22" x2="50" y2="74" stroke="#ffffff" stroke-width="2.5" />
+            <path d="M 29,40 L 71,40" stroke="#ffffff" stroke-width="1.5" opacity="0.6" />
         </svg>
         `;
     }
@@ -473,34 +469,109 @@ function renderBoard() {
             const cell = document.createElement('div');
             cell.className = 'cell';
             
+            // 1. 渲染棋子 SVG
+            let pieceHtml = '';
             if (x === gameState.p1.king.x && y === gameState.p1.king.y) { 
-                cell.innerHTML = `<div class="piece-container">${getPieceSVG('king', 'p1')}<div class="piece-label label-p1">藍王</div></div>`; 
+                pieceHtml = `<div class="piece-container">${getPieceSVG('king', 'p1')}<div class="piece-label label-p1">藍王</div></div>`; 
             } 
             else if (x === gameState.p1.assault.x && y === gameState.p1.assault.y) { 
-                cell.innerHTML = `<div class="piece-container">${getPieceSVG('assault', 'p1')}<div class="piece-label label-p1">突擊</div></div>`; 
+                pieceHtml = `<div class="piece-container">${getPieceSVG('assault', 'p1')}<div class="piece-label label-p1">突擊</div></div>`; 
             } 
             else if (x === gameState.p1.defense.x && y === gameState.p1.defense.y) { 
-                cell.innerHTML = `<div class="piece-container">${getPieceSVG('defense', 'p1')}<div class="piece-label label-p1">防禦</div></div>`; 
+                pieceHtml = `<div class="piece-container">${getPieceSVG('defense', 'p1')}<div class="piece-label label-p1">防禦</div></div>`; 
             } 
             else if (x === gameState.p2.king.x && y === gameState.p2.king.y) { 
-                cell.innerHTML = `<div class="piece-container">${getPieceSVG('king', 'p2')}<div class="piece-label label-p2">紅王</div></div>`; 
+                pieceHtml = `<div class="piece-container">${getPieceSVG('king', 'p2')}<div class="piece-label label-p2">紅王</div></div>`; 
             } 
             else if (x === gameState.p2.assault.x && y === gameState.p2.assault.y) { 
-                cell.innerHTML = `<div class="piece-container">${getPieceSVG('assault', 'p2')}<div class="piece-label label-p2">突擊</div></div>`; 
+                pieceHtml = `<div class="piece-container">${getPieceSVG('assault', 'p2')}<div class="piece-label label-p2">突擊</div></div>`; 
             } 
             else if (x === gameState.p2.defense.x && y === gameState.p2.defense.y) { 
-                cell.innerHTML = `<div class="piece-container">${getPieceSVG('defense', 'p2')}<div class="piece-label label-p2">防禦</div></div>`; 
+                pieceHtml = `<div class="piece-container">${getPieceSVG('defense', 'p2')}<div class="piece-label label-p2">防禦</div></div>`; 
+            }
+            
+            if (pieceHtml) {
+                cell.innerHTML = pieceHtml;
             }
 
-            if (!isSpectator && innerMoveSetup.active) {
-                let offX = x - myKing.x; let offY = y - myKing.y;
-                if (Math.abs(offX) <= 1 && Math.abs(offY) <= 1) {
-                    if (!(offX === 0 && offY === 0)) {
-                        cell.classList.add('highlight-inner');
-                        cell.onclick = () => selectTargetGrid(offX, offY);
+            // 2. 點擊選取自己棋子邏輯
+            let isOwnPiece = false;
+            let pieceType = null;
+            if (myRole === 'p1') {
+                if (x === gameState.p1.king.x && y === gameState.p1.king.y) { isOwnPiece = true; pieceType = 'king'; }
+                else if (x === gameState.p1.assault.x && y === gameState.p1.assault.y) { isOwnPiece = true; pieceType = 'assault'; }
+                else if (x === gameState.p1.defense.x && y === gameState.p1.defense.y) { isOwnPiece = true; pieceType = 'defense'; }
+            } else if (myRole === 'p2') {
+                if (x === gameState.p2.king.x && y === gameState.p2.king.y) { isOwnPiece = true; pieceType = 'king'; }
+                else if (x === gameState.p2.assault.x && y === gameState.p2.assault.y) { isOwnPiece = true; pieceType = 'assault'; }
+                else if (x === gameState.p2.defense.x && y === gameState.p2.defense.y) { isOwnPiece = true; pieceType = 'defense'; }
+            }
+
+            if (isOwnPiece && !isGameOver && !controlsLocked) {
+                cell.classList.add('clickable-piece');
+                if (selectedPiece === pieceType) {
+                    cell.classList.add('selected-piece');
+                }
+                cell.onclick = (e) => {
+                    e.stopPropagation();
+                    if (selectedPiece === pieceType) {
+                        selectedPiece = null;
+                    } else {
+                        selectedPiece = pieceType;
+                    }
+                    renderBoard();
+                };
+            } else {
+                // 點擊空白處或對手棋子，取消選取
+                cell.onclick = () => {
+                    if (selectedPiece) {
+                        selectedPiece = null;
+                        renderBoard();
+                    }
+                };
+            }
+
+            // 3. 高亮可移動的位置與點擊移動邏輯
+            if (!isSpectator && !isGameOver && !controlsLocked && selectedPiece) {
+                // 國王 (K) 大移動：高亮前後左右一格
+                if (selectedPiece === 'king') {
+                    const adjacent = [
+                        { dir: 'UP', x: myKing.x, y: isP2 ? myKing.y + 1 : myKing.y - 1 },
+                        { dir: 'DOWN', x: myKing.x, y: isP2 ? myKing.y - 1 : myKing.y + 1 },
+                        { dir: 'LEFT', x: isP2 ? myKing.x + 1 : myKing.x - 1, y: myKing.y },
+                        { dir: 'RIGHT', x: isP2 ? myKing.x - 1 : myKing.x + 1, y: myKing.y }
+                    ];
+                    
+                    adjacent.forEach(adj => {
+                        if (adj.x >= 0 && adj.x <= 8 && adj.y >= 0 && adj.y <= 8) {
+                            if (x === adj.x && y === adj.y) {
+                                cell.classList.add('highlight-move');
+                                cell.onclick = (e) => {
+                                    e.stopPropagation();
+                                    sendAction(`MOVE_${adj.dir}`);
+                                    selectedPiece = null;
+                                };
+                            }
+                        }
+                    });
+                }
+                // 突擊兵 (A) 或 防禦兵 (D) 變陣：高亮王周圍 3x3 九宮格的空位（排除王本身）
+                else if (selectedPiece === 'assault' || selectedPiece === 'defense') {
+                    let offX = x - myKing.x;
+                    let offY = y - myKing.y;
+                    if (Math.abs(offX) <= 1 && Math.abs(offY) <= 1) {
+                        if (!(offX === 0 && offY === 0)) {
+                            cell.classList.add('highlight-inner');
+                            cell.onclick = (e) => {
+                                e.stopPropagation();
+                                selectTargetGrid(offX, offY);
+                                selectedPiece = null;
+                            };
+                        }
                     }
                 }
             }
+
             boardEl.appendChild(cell);
         }
     }
