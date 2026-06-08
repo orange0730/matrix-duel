@@ -347,6 +347,50 @@ io.on('connection', (socket) => {
     socket.emit('activeGamesUpdate', getActiveGamesList());
     socket.emit('historyUpdate', gameHistory);
 
+    // ---- 0. 電腦 AI 對戰 ----
+    socket.on('joinAIRoom', () => {
+        // 檢查是否已在其他房間遊戲中
+        for (const rId in rooms) {
+            if (rooms[rId].p1 === socket.id || rooms[rId].p2 === socket.id) {
+                socket.emit('errorMsg', '您已在對局中，請先完成對局');
+                return;
+            }
+        }
+
+        const roomId = `ai_${Date.now()}`;
+        socket.join(roomId);
+        
+        rooms[roomId] = {
+            p1: socket.id, 
+            p2: 'ai_robot', 
+            p1Name: socket.user?.username || `訪客-${socket.id.substring(0, 6)}`,
+            p2Name: '🤖 電腦 AI (單人練習)',
+            choices: { p1: null, p2: null },
+            gameState: {
+                p1: { king: {x:4, y:8}, assault: {x:3, y:8}, defense: {x:5, y:8} },
+                p2: { king: {x:4, y:0}, assault: {x:3, y:0}, defense: {x:5, y:0} }
+            },
+            spectators: [],
+            roundsCount: 0,
+            battleLogs: [],
+            timerId: null,
+            endTime: null
+        };
+
+        socket.emit('gameStart', { 
+            roomId, 
+            role: 'p1', 
+            state: rooms[roomId].gameState,
+            opponent: {
+                username: '🤖 電腦 AI (單人練習)',
+                avatarUrl: '',
+                mmr: 1200
+            }
+        });
+        
+        broadcastActiveGames();
+    });
+
     // ---- 1. 隨機匹配（或點擊看板匹配） ----
     socket.on('joinMatchmaking', (targetId = null) => {
         // 檢查是否已在其他房間遊戲中
@@ -516,6 +560,31 @@ io.on('connection', (socket) => {
 
         const role = room.p1 === socket.id ? 'p1' : 'p2';
         room.choices[role] = action;
+        
+        // 🤖 電腦 AI 對戰特別處理
+        if (roomId.startsWith('ai_')) {
+            const aiAction = generateAIAction(room);
+            room.choices.p2 = aiAction;
+            
+            room.roundsCount = (room.roundsCount || 0) + 1;
+            const result = resolveGameLogic(room);
+            
+            const roundLog = `第 ${room.roundsCount} 回合：\n${result.log}`;
+            room.battleLogs.push(roundLog);
+
+            if (result.gameOver) {
+                endGame(roomId, result.log, result.endReason, result.winnerKey);
+            } else {
+                socket.emit('roundResolved', {
+                    gameState: room.gameState,
+                    log: result.log,
+                    gameOver: false
+                });
+                room.choices.p1 = null;
+                room.choices.p2 = null;
+            }
+            return;
+        }
         
         // 通知對手我方已就緒，以及通知觀戰者
         socket.to(roomId).emit('opponentReady', { role });
@@ -783,6 +852,58 @@ function checkChargeHit(attacker, dx, dy, tKing, tDefense) {
         cX += stepX; cY += stepY;
     }
     return false;
+}
+
+// 🤖 電腦 AI 決策演算法
+function generateAIAction(room) {
+    const p1 = room.gameState.p1;
+    const p2 = room.gameState.p2;
+
+    // 1. 檢查是否能斬首玩家國王
+    let dx = p2.assault.x - p2.king.x;
+    let dy = p2.assault.y - p2.king.y;
+    if (checkChargeHit(p2.assault, dx, dy, p1.king, p1.defense)) {
+        return 'CHARGE';
+    }
+
+    // 2. 檢查自己國王是否面臨被斬首威脅
+    let pdx = p1.assault.x - p1.king.x;
+    let pdy = p1.assault.y - p1.king.y;
+    let isThreatened = checkChargeHit(p1.assault, pdx, pdy, p2.king, p2.defense);
+
+    if (isThreatened) {
+        // 面臨威脅：高機率發動大移動閃避，或進行變陣
+        const choices = ['MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_UP', 'MOVE_DOWN'];
+        // 因為 AI 在上方，往左右或往後退 (MOVE_UP) 是比較安全的躲避方式
+        return choices[Math.floor(Math.random() * choices.length)];
+    }
+
+    // 3. 普通決策
+    const rand = Math.random();
+    if (rand < 0.25) {
+        // 25% 機率衝鋒威脅
+        return 'CHARGE';
+    } else if (rand < 0.65) {
+        // 40% 機率進行大移動 (偏好朝玩家靠近，AI是p2，往前是 MOVE_DOWN)
+        const moves = ['MOVE_DOWN', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_UP'];
+        return moves[Math.floor(Math.random() * moves.length)];
+    } else {
+        // 35% 機率變陣 (INNER)
+        const piece = Math.random() > 0.5 ? 'assault' : 'defense';
+        // 隨機選一個周圍九宮格的偏移量 (不能為 0, 0)
+        let offsets = [];
+        for (let x = -1; x <= 1; x++) {
+            for (let y = -1; y <= 1; y++) {
+                if (x === 0 && y === 0) continue;
+                offsets.push({ x, y });
+            }
+        }
+        const targetOffset = offsets[Math.floor(Math.random() * offsets.length)];
+        return {
+            type: 'INNER',
+            payload: { piece, targetOffset }
+        };
+    }
 }
 
 const PORT = process.env.PORT || 3000;

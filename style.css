@@ -665,6 +665,16 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
 
 .rules-modal-content {
     max-width: 600px !important;
+    width: 90% !important;
+    max-height: 80vh !important; /* 限制最高為螢幕高度的 80% */
+    display: flex !important;
+    flex-direction: column !important;
+}
+
+.rules-modal-content .modal-body {
+    overflow-y: auto !important; /* 內容過長時在內部產生垂直滾動 */
+    flex-grow: 1 !important;
+    padding-right: 10px !important;
 }
 
 .rules-section {

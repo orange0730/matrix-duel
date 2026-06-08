@@ -78,6 +78,12 @@ function startMatchmaking(targetId = null) {
     socket.emit('joinMatchmaking', targetId);
 }
 
+function startAIGame() {
+    if (!socket) return alert("伺服器未連線");
+    document.getElementById('lobby-status').innerText = "正在建立電腦對局...";
+    socket.emit('joinAIRoom');
+}
+
 // ---- 投降機制 ----
 function triggerSurrender() {
     if (isGameOver || !currentRoomId || !socket) return;
