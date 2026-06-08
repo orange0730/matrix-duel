@@ -62,14 +62,46 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
 .status-msg { color: #eab308; font-size: 0.85rem; margin-top: 10px; }
 .board { display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr); gap: 4px; background-color: #1a1a2e; padding: 8px; border-radius: 16px; aspect-ratio: 1/1; margin-bottom: 15px; box-shadow: 0 20px 40px -15px rgba(0,0,0,0.7); }
 .cell { background-color: #07070c; border-radius: 6px; display: flex; justify-content: center; align-items: center; transition: background-color 0.2s; }
-.piece { width: 82%; height: 82%; border-radius: 50%; display: flex; flex-direction: column; justify-content: center; align-items: center; font-weight: 900; font-size: 0.8rem; letter-spacing: 0.5px; box-shadow: inset 0 -3px 6px rgba(0,0,0,0.4), 0 4px 8px rgba(0,0,0,0.5); }
-.piece-sub { font-size: 0.55rem; font-weight: 500; opacity: 0.8; margin-top: -2px; }
-.king-p1 { background: linear-gradient(135deg, #1d4ed8, #3b82f6); color: #ffffff; border: 2px solid #93c5fd; box-shadow: 0 0 14px rgba(59,130,246,0.6); }
-.assault-p1 { background: linear-gradient(135deg, #0369a1, #0ea5e9); color: #ffffff; border: 2px solid #7dd3fc; }
-.defense-p1 { background: linear-gradient(135deg, #4338ca, #6366f1); color: #ffffff; border: 2px solid #c7d2fe; }
-.king-p2 { background: linear-gradient(135deg, #b91c1c, #ef4444); color: #ffffff; border: 2px solid #fca5a5; box-shadow: 0 0 14px rgba(239,68,68,0.6); }
-.assault-p2 { background: linear-gradient(135deg, #9f1239, #f43f5e); color: #ffffff; border: 2px solid #fecdd3; }
-.defense-p2 { background: linear-gradient(135deg, #9a3412, #f97316); color: #ffffff; border: 2px solid #ffedd5; }
+.piece-container {
+    width: 82%;
+    height: 82%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+    user-select: none;
+}
+.piece-svg {
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5));
+    transition: transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+.piece-container:hover .piece-svg {
+    transform: scale(1.1);
+}
+.piece-label {
+    position: absolute;
+    bottom: -3px;
+    font-size: 0.55rem;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(7, 7, 12, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    pointer-events: none;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+.label-p1 {
+    color: #93c5fd;
+    border-color: rgba(59, 130, 246, 0.5);
+}
+.label-p2 {
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.5);
+}
 .highlight-inner { background-color: #17172b; border: 1px dashed #6366f1; cursor: pointer; animation: glowPulse 1.2s infinite ease-in-out; }
 .control-panel { background: #131322; padding: 15px; border-radius: 16px; border: 1px solid #22223b; }
 .status { font-weight: 700; margin-bottom: 12px; color: #10b981; font-size: 0.9rem; }

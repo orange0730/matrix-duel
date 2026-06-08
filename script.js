@@ -394,6 +394,70 @@ function toggleHistoryModal(show) {
     document.getElementById('history-modal').style.display = show ? 'flex' : 'none';
 }
 
+function getPieceSVG(type, team) {
+    const color = team === 'p1' ? '#3b82f6' : '#ef4444';
+    
+    if (type === 'king') {
+        return `
+        <svg viewBox="0 0 100 100" class="piece-svg">
+            <defs>
+                <filter id="glow-${team}" x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur stdDeviation="5" result="blur" />
+                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                </filter>
+            </defs>
+            <!-- Outer segmented ring -->
+            <circle cx="50" cy="50" r="42" stroke="${color}" stroke-width="2" fill="none" opacity="0.3" />
+            <circle cx="50" cy="50" r="36" stroke="${color}" stroke-width="2.5" fill="none" stroke-dasharray="14 10" filter="url(#glow-${team})" />
+            <!-- Central core matrix (Diamond inside cross) -->
+            <line x1="50" y1="20" x2="50" y2="80" stroke="${color}" stroke-width="2.5" opacity="0.8" />
+            <line x1="20" y1="50" x2="80" y2="50" stroke="${color}" stroke-width="2.5" opacity="0.8" />
+            <polygon points="50,26 74,50 50,74 26,50" fill="${color}" opacity="0.9" />
+            <polygon points="50,34 66,50 50,66 34,50" fill="#ffffff" />
+            <circle cx="50" cy="50" r="4" fill="${color}" />
+        </svg>
+        `;
+    } else if (type === 'assault') {
+        return `
+        <svg viewBox="0 0 100 100" class="piece-svg">
+            <defs>
+                <filter id="glow-${team}" x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur stdDeviation="5" result="blur" />
+                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                </filter>
+            </defs>
+            <!-- Sharp triangle / Delta Shard -->
+            <polygon points="50,14 84,78 16,78" stroke="${color}" stroke-width="2.5" fill="none" filter="url(#glow-${team})" />
+            <!-- Inner charging spearhead -->
+            <polygon points="50,30 70,70 50,60 30,70" fill="${color}" opacity="0.9" />
+            <!-- Acceleration thrust lines -->
+            <line x1="50" y1="14" x2="50" y2="60" stroke="#ffffff" stroke-width="2.5" />
+            <line x1="38" y1="68" x2="26" y2="78" stroke="${color}" stroke-width="1.5" opacity="0.6" />
+            <line x1="62" y1="68" x2="74" y2="78" stroke="${color}" stroke-width="1.5" opacity="0.6" />
+        </svg>
+        `;
+    } else if (type === 'defense') {
+        return `
+        <svg viewBox="0 0 100 100" class="piece-svg">
+            <defs>
+                <filter id="glow-${team}" x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur stdDeviation="5" result="blur" />
+                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                </filter>
+            </defs>
+            <!-- Hexagonal fortress boundary -->
+            <polygon points="50,13 83,32 83,70 50,89 17,70 17,32" stroke="${color}" stroke-width="2.5" fill="none" filter="url(#glow-${team})" />
+            <!-- Inner honeycomb shield gate -->
+            <polygon points="50,23 74,37 74,65 50,79 26,65 26,37" fill="${color}" opacity="0.8" />
+            <!-- Structural shield lines -->
+            <line x1="50" y1="13" x2="50" y2="89" stroke="#ffffff" stroke-width="2" opacity="0.7" />
+            <line x1="17" y1="32" x2="83" y2="70" stroke="#ffffff" stroke-width="1.5" opacity="0.4" />
+            <line x1="17" y1="70" x2="83" y2="32" stroke="#ffffff" stroke-width="1.5" opacity="0.4" />
+        </svg>
+        `;
+    }
+}
+
 // ---- 棋盤渲染 ----
 function renderBoard() {
     const boardEl = document.getElementById('board');
@@ -409,12 +473,24 @@ function renderBoard() {
             const cell = document.createElement('div');
             cell.className = 'cell';
             
-            if (x === gameState.p1.king.x && y === gameState.p1.king.y) { cell.innerHTML = '<div class="piece king-p1">K<div class="piece-sub">藍王</div></div>'; } 
-            else if (x === gameState.p1.assault.x && y === gameState.p1.assault.y) { cell.innerHTML = '<div class="piece assault-p1">A<div class="piece-sub">突擊</div></div>'; } 
-            else if (x === gameState.p1.defense.x && y === gameState.p1.defense.y) { cell.innerHTML = '<div class="piece defense-p1">D<div class="piece-sub">防禦</div></div>'; } 
-            else if (x === gameState.p2.king.x && y === gameState.p2.king.y) { cell.innerHTML = '<div class="piece king-p2">K<div class="piece-sub">紅王</div></div>'; } 
-            else if (x === gameState.p2.assault.x && y === gameState.p2.assault.y) { cell.innerHTML = '<div class="piece assault-p2">A<div class="piece-sub">突擊</div></div>'; } 
-            else if (x === gameState.p2.defense.x && y === gameState.p2.defense.y) { cell.innerHTML = '<div class="piece defense-p2">D<div class="piece-sub">防禦</div></div>'; }
+            if (x === gameState.p1.king.x && y === gameState.p1.king.y) { 
+                cell.innerHTML = `<div class="piece-container">${getPieceSVG('king', 'p1')}<div class="piece-label label-p1">藍王</div></div>`; 
+            } 
+            else if (x === gameState.p1.assault.x && y === gameState.p1.assault.y) { 
+                cell.innerHTML = `<div class="piece-container">${getPieceSVG('assault', 'p1')}<div class="piece-label label-p1">突擊</div></div>`; 
+            } 
+            else if (x === gameState.p1.defense.x && y === gameState.p1.defense.y) { 
+                cell.innerHTML = `<div class="piece-container">${getPieceSVG('defense', 'p1')}<div class="piece-label label-p1">防禦</div></div>`; 
+            } 
+            else if (x === gameState.p2.king.x && y === gameState.p2.king.y) { 
+                cell.innerHTML = `<div class="piece-container">${getPieceSVG('king', 'p2')}<div class="piece-label label-p2">紅王</div></div>`; 
+            } 
+            else if (x === gameState.p2.assault.x && y === gameState.p2.assault.y) { 
+                cell.innerHTML = `<div class="piece-container">${getPieceSVG('assault', 'p2')}<div class="piece-label label-p2">突擊</div></div>`; 
+            } 
+            else if (x === gameState.p2.defense.x && y === gameState.p2.defense.y) { 
+                cell.innerHTML = `<div class="piece-container">${getPieceSVG('defense', 'p2')}<div class="piece-label label-p2">防禦</div></div>`; 
+            }
 
             if (!isSpectator && innerMoveSetup.active) {
                 let offX = x - myKing.x; let offY = y - myKing.y;
