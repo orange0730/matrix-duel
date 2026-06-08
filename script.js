@@ -1,6 +1,6 @@
 // script.js
 const SUPABASE_URL = "https://rhngwabcxhpgujgdwyrw.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_092vrfHuyaXoOuNc5JyXyg_uIQegesi";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJobmd3YWJjeGhwZ3VqZ2R3eXJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5MjA2NTAsImV4cCI6MjA5NjQ5NjY1MH0.BFR_VCch3bnMy6NRJ7ARGcAgFyHRlcU_h8ZoCsMh6DU";
 const supabaseClient = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
 let socket = null;
