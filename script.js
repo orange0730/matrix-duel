@@ -705,12 +705,10 @@ function bindSocketEvents() {
             
             const total = entry.wins + entry.losses;
             const rate = total > 0 ? Math.round((entry.wins / total) * 100) : 0;
-            const avatarUrl = entry.avatar_url || "https://api.dicebear.com/7.x/bottts/svg?seed=" + encodeURIComponent(entry.username);
             
             item.innerHTML = `
                 <div class="leaderboard-left">
                     <span class="leaderboard-rank ${rankClass}">${medal}</span>
-                    <img class="leaderboard-avatar" src="${avatarUrl}" onerror="this.src='https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(entry.username)}'">
                     <span class="leaderboard-name">${entry.username}</span>
                 </div>
                 <div class="leaderboard-right">
