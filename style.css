@@ -1,0 +1,284 @@
+/* 追加與修正至 style.css */
+body {
+    background-color: #0b0b10; color: #e2e8f0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    min-height: 100vh; margin: 0; padding-top: 50px; box-sizing: border-box;
+}
+
+/* 頂部導覽列 */
+.global-nav {
+    position: fixed; top: 0; left: 0; width: 100%; height: 50px;
+    background: #131322; border-bottom: 1px solid #22223b;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0 20px; box-sizing: border-box; z-index: 10;
+}
+.nav-btn { background: #27273a; padding: 6px 12px; font-size: 0.8rem; border: 1px solid #3f3f56;}
+.rule-toggle-btn { background: #1e1b4b; border-color: #4338ca; }
+
+/* 等待匹配看板 */
+.queue-board { margin-top: 20px; background: #07070c; padding: 12px; border-radius: 8px; border: 1px solid #22223b; text-align: left; }
+.queue-board h3 { margin: 0 0 10px 0; font-size: 0.85rem; color: #94a3b8; }
+.queue-list { display: flex; flex-direction: column; gap: 6px; }
+.queue-item {
+    background: #181825; padding: 8px 12px; border-radius: 6px; border: 1px solid #2563eb;
+    display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; cursor: pointer; transition: 0.2s;
+}
+.queue-item:hover { background: #1e293b; }
+.queue-item::after { content: "點擊迎戰 ⚔️"; color: #3b82f6; font-weight: bold; font-size: 0.75rem; }
+.queue-empty { font-size: 0.8rem; color: #4b5563; text-align: center; padding: 5px 0; }
+
+/* 投降按鈕 */
+.info-bar { display: flex; justify-content: space-between; align-items: center; }
+.surrender-btn { background: #991b1b; padding: 4px 10px; font-size: 0.75rem; border: 1px solid #f43f5e; border-radius: 4px;}
+
+/* 規則說明彈窗 */
+.modal-overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(7, 7, 12, 0.85); backdrop-filter: blur(4px);
+    display: flex; justify-content: center; align-items: center; z-index: 100;
+}
+.modal-content {
+    background: #131322; border: 1px solid #4338ca; padding: 25px; border-radius: 16px;
+    max-width: 400px; width: 90%; text-align: left; box-shadow: 0 0 30px rgba(99,102,241,0.3);
+}
+.modal-content h2 { margin-top: 0; font-size: 1.2rem; color: #818cf8; border-bottom: 1px solid #22223b; padding-bottom: 10px; }
+.modal-body { font-size: 0.8rem; color: #94a3b8; line-height: 1.6; }
+.modal-body code { background: #07070c; padding: 2px 4px; border-radius: 4px; color: #f43f5e; }
+.modal-body ul { padding-left: 15px; margin: 5px 0; }
+.close-modal-btn { background: #4f46e5; width: 100%; margin-top: 15px; }
+
+/* 其餘已有樣式與前版相同... */
+.game-container { text-align: center; max-width: 460px; width: 100%; padding: 12px; }
+.panel { background: #131322; padding: 25px; border-radius: 16px; border: 1px solid #22223b; }
+button { padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-size: 0.9rem; font-weight: 700; color: #ffffff; transition: all 0.2s ease; letter-spacing: 0.5px; }
+button:hover { filter: brightness(1.2); transform: translateY(-1px); }
+button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-allowed; transform: none; }
+.primary-btn { background: #2563eb; width: 100%; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(37,99,235,0.2); }
+.secondary-btn { background: #059669; width: 100%; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(5,150,105,0.2); }
+.join-room { display: flex; gap: 8px; }
+.join-room input { flex: 1; padding: 12px; border-radius: 8px; border: 1px solid #22223b; background: #080811; color: white; text-align: center; font-size: 1.1rem; font-family: monospace; }
+.join-room button { background: #ca8a04; }
+.status-msg { color: #eab308; font-size: 0.85rem; margin-top: 10px; }
+.board { display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr); gap: 4px; background-color: #1a1a2e; padding: 8px; border-radius: 16px; aspect-ratio: 1/1; margin-bottom: 15px; box-shadow: 0 20px 40px -15px rgba(0,0,0,0.7); }
+.cell { background-color: #07070c; border-radius: 6px; display: flex; justify-content: center; align-items: center; transition: background-color 0.2s; }
+.piece { width: 82%; height: 82%; border-radius: 50%; display: flex; flex-direction: column; justify-content: center; align-items: center; font-weight: 900; font-size: 0.8rem; letter-spacing: 0.5px; box-shadow: inset 0 -3px 6px rgba(0,0,0,0.4), 0 4px 8px rgba(0,0,0,0.5); }
+.piece-sub { font-size: 0.55rem; font-weight: 500; opacity: 0.8; margin-top: -2px; }
+.king-p1 { background: linear-gradient(135deg, #1d4ed8, #3b82f6); color: #ffffff; border: 2px solid #93c5fd; box-shadow: 0 0 14px rgba(59,130,246,0.6); }
+.assault-p1 { background: linear-gradient(135deg, #0369a1, #0ea5e9); color: #ffffff; border: 2px solid #7dd3fc; }
+.defense-p1 { background: linear-gradient(135deg, #4338ca, #6366f1); color: #ffffff; border: 2px solid #c7d2fe; }
+.king-p2 { background: linear-gradient(135deg, #b91c1c, #ef4444); color: #ffffff; border: 2px solid #fca5a5; box-shadow: 0 0 14px rgba(239,68,68,0.6); }
+.assault-p2 { background: linear-gradient(135deg, #9f1239, #f43f5e); color: #ffffff; border: 2px solid #fecdd3; }
+.defense-p2 { background: linear-gradient(135deg, #9a3412, #f97316); color: #ffffff; border: 2px solid #ffedd5; }
+.highlight-inner { background-color: #17172b; border: 1px dashed #6366f1; cursor: pointer; animation: glowPulse 1.2s infinite ease-in-out; }
+.control-panel { background: #131322; padding: 15px; border-radius: 16px; border: 1px solid #22223b; }
+.status { font-weight: 700; margin-bottom: 12px; color: #10b981; font-size: 0.9rem; }
+.action-buttons { display: flex; flex-direction: column; gap: 8px; }
+.inner-select-group { display: flex; gap: 8px; }
+.inner-select-group button { flex: 1; }
+.btn-inner { background: #312e81; border: 1px solid #4338ca; }
+.btn-charge { background: #7f1d1d; border: 1px solid #991b1b; font-size: 0.95rem; }
+.move-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.move-grid button { background: #1c1c2e; padding: 11px 0; border: 1px solid #2d2d44; color: #94a3b8; }
+.move-grid button:hover { background: #222239; color: #ffffff; }
+.battle-log { margin-top: 12px; font-size: 0.8rem; color: #94a3b8; background: #07070c; padding: 12px; border-radius: 8px; min-height: 45px; text-align: left; line-height: 1.5; border: 1px solid #22223b; white-space: pre-line; }
+
+/* lobby divider */
+.lobby-divider {
+    border: 0;
+    height: 1px;
+    background: #22223b;
+    margin: 20px 0;
+}
+
+/* timer styles */
+.timer-container {
+    margin-bottom: 15px;
+    background: #131322;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid #22223b;
+}
+.timer-bar-wrapper {
+    height: 8px;
+    background-color: #07070c;
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 5px;
+}
+.timer-bar {
+    height: 100%;
+    width: 100%;
+    background-color: #10b981;
+    transition: width 0.1s linear, background-color 0.3s ease;
+}
+.timer-text {
+    font-size: 0.8rem;
+    color: #94a3b8;
+    text-align: center;
+    font-family: monospace;
+}
+
+/* active games board */
+.active-games-board {
+    margin-top: 20px;
+    background: #07070c;
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid #22223b;
+    text-align: left;
+}
+.active-games-board h3 {
+    margin: 0 0 10px 0;
+    font-size: 0.85rem;
+    color: #94a3b8;
+}
+.active-games-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.active-game-item {
+    background: #181825;
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid #4338ca;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.8rem;
+}
+.active-games-empty {
+    font-size: 0.8rem;
+    color: #4b5563;
+    text-align: center;
+    padding: 5px 0;
+}
+.spectate-btn {
+    background: #4f46e5;
+    padding: 4px 8px;
+    font-size: 0.75rem;
+    border-radius: 4px;
+    border: none;
+    font-weight: normal;
+}
+.spectate-btn:hover {
+    background: #6366f1;
+}
+
+/* history board */
+.history-board {
+    margin-top: 20px;
+    background: #07070c;
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid #22223b;
+    text-align: left;
+}
+.history-board h3 {
+    margin: 0 0 10px 0;
+    font-size: 0.85rem;
+    color: #94a3b8;
+}
+.history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 250px;
+    overflow-y: auto;
+}
+.history-item {
+    background: #131322;
+    padding: 10px;
+    border-radius: 6px;
+    border: 1px solid #22223b;
+    cursor: pointer;
+    transition: 0.2s;
+}
+.history-item:hover {
+    background: #1c1c2e;
+    border-color: #3f3f56;
+}
+.history-main-info {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 4px;
+}
+.history-time {
+    font-size: 0.7rem;
+    color: #64748b;
+}
+.history-players {
+    font-size: 0.8rem;
+    color: #e2e8f0;
+}
+.history-summary {
+    font-size: 0.75rem;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.history-empty {
+    font-size: 0.8rem;
+    color: #4b5563;
+    text-align: center;
+    padding: 5px 0;
+}
+
+/* badges */
+.badge {
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.7rem;
+    font-weight: bold;
+}
+.badge-win {
+    background-color: rgba(16, 185, 129, 0.2);
+    color: #10b981;
+    border: 1px solid #10b981;
+}
+.badge-lose {
+    background-color: rgba(239, 68, 68, 0.2);
+    color: #ef4444;
+    border: 1px solid #ef4444;
+}
+.badge-draw {
+    background-color: rgba(148, 163, 184, 0.2);
+    color: #94a3b8;
+    border: 1px solid #94a3b8;
+}
+.badge-neutral {
+    background-color: rgba(99, 102, 241, 0.2);
+    color: #818cf8;
+    border: 1px solid #818cf8;
+}
+
+/* history modal details */
+.history-modal-content {
+    max-width: 500px;
+}
+.history-detail-title p {
+    margin: 5px 0;
+    font-size: 0.85rem;
+    color: #e2e8f0;
+}
+.history-detail-logs {
+    max-height: 300px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-right: 5px;
+}
+.history-log-block {
+    background: #07070c;
+    padding: 10px;
+    border-radius: 6px;
+    border: 1px solid #22223b;
+    font-size: 0.8rem;
+    color: #94a3b8;
+    white-space: pre-line;
+    line-height: 1.5;
+}
