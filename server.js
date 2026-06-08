@@ -33,6 +33,27 @@ if (supabaseUrl && supabaseUrl !== 'your_supabase_project_url' && supabaseServic
     console.log("⚠️ 尚未配置 Supabase 相關金鑰，將以無帳號訪客模式運行。");
 }
 
+// 取得積分排行榜前 10 名
+async function getLeaderboard() {
+    if (!supabase) return [];
+    try {
+        const { data, error } = await supabase
+            .from('profiles')
+            .select('username, mmr, wins, losses, avatar_url')
+            .order('mmr', { ascending: false })
+            .limit(10);
+        
+        if (error) {
+            console.error("讀取排行榜失敗:", error);
+            return [];
+        }
+        return data;
+    } catch (err) {
+        console.error("讀取排行榜異常:", err);
+        return [];
+    }
+}
+
 const server = http.createServer(app);
 const io = new Server(server, {
     cors: { origin: "*", methods: ["GET", "POST"] }
@@ -272,6 +293,10 @@ async function endGame(roomId, logMsg, endReason, winnerKey) {
                     console.error("更新紅方戰績失敗:", error);
                 }
             }
+            // 廣播最新積分排行榜
+            getLeaderboard().then(leaderboard => {
+                io.emit('leaderboardUpdate', leaderboard);
+            });
         }
     }
 
@@ -346,6 +371,16 @@ io.on('connection', (socket) => {
     broadcastQueueStatus();
     socket.emit('activeGamesUpdate', getActiveGamesList());
     socket.emit('historyUpdate', gameHistory);
+    
+    // 傳送積分排行榜
+    getLeaderboard().then(leaderboard => {
+        socket.emit('leaderboardUpdate', leaderboard);
+    });
+
+    socket.on('requestLeaderboard', async () => {
+        const leaderboard = await getLeaderboard();
+        socket.emit('leaderboardUpdate', leaderboard);
+    });
 
     // ---- 0. 電腦 AI 對戰 ----
     socket.on('joinAIRoom', () => {

@@ -674,6 +674,54 @@ function bindSocketEvents() {
         startClientTimer(data.endTime, data.duration);
     });
 
+    socket.on('leaderboardUpdate', (leaderboard) => {
+        const listEl = document.getElementById('leaderboard-list');
+        listEl.innerHTML = '';
+        
+        if (!leaderboard || leaderboard.length === 0) {
+            listEl.innerHTML = '<div class="leaderboard-empty">目前沒有排行資料 (需玩家使用第三方登入以記錄積分)</div>';
+            return;
+        }
+        
+        leaderboard.forEach((entry, index) => {
+            const rank = index + 1;
+            let rankClass = '';
+            let medal = '';
+            if (rank === 1) {
+                rankClass = 'rank-1';
+                medal = '🥇';
+            } else if (rank === 2) {
+                rankClass = 'rank-2';
+                medal = '🥈';
+            } else if (rank === 3) {
+                rankClass = 'rank-3';
+                medal = '🥉';
+            } else {
+                medal = `#${rank}`;
+            }
+            
+            const item = document.createElement('div');
+            item.className = 'leaderboard-item';
+            
+            const total = entry.wins + entry.losses;
+            const rate = total > 0 ? Math.round((entry.wins / total) * 100) : 0;
+            const avatarUrl = entry.avatar_url || "https://api.dicebear.com/7.x/bottts/svg?seed=" + encodeURIComponent(entry.username);
+            
+            item.innerHTML = `
+                <div class="leaderboard-left">
+                    <span class="leaderboard-rank ${rankClass}">${medal}</span>
+                    <img class="leaderboard-avatar" src="${avatarUrl}" onerror="this.src='https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(entry.username)}'">
+                    <span class="leaderboard-name">${entry.username}</span>
+                </div>
+                <div class="leaderboard-right">
+                    <span class="leaderboard-mmr">${entry.mmr} MMR</span>
+                    <span class="leaderboard-stats">${entry.wins}勝 / ${entry.losses}敗 (${rate}%)</span>
+                </div>
+            `;
+            listEl.appendChild(item);
+        });
+    });
+
     socket.on('historyUpdate', (history) => {
         localHistory = history;
         const listEl = document.getElementById('history-list');
