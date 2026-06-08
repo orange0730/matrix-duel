@@ -584,7 +584,7 @@ io.on('connection', (socket) => {
     });
 
     // ---- 4. 戰鬥指令與結算 ----
-    socket.on('submitAction', ({ roomId, action }) => {
+    socket.on('submitAction', async ({ roomId, action }) => {
         const room = rooms[roomId];
         if (!room) return;
 
@@ -630,28 +630,33 @@ io.on('connection', (socket) => {
         socket.to(roomId).emit('opponentReady', { role });
 
         if (room.choices.p1 && room.choices.p2) {
-            if (room.timerId) {
-                clearTimeout(room.timerId);
-                room.timerId = null;
-            }
+            try {
+                if (room.timerId) {
+                    clearTimeout(room.timerId);
+                    room.timerId = null;
+                }
 
-            room.roundsCount = (room.roundsCount || 0) + 1;
-            const result = resolveGameLogic(room);
-            
-            const roundLog = `第 ${room.roundsCount} 回合：\n${result.log}`;
-            room.battleLogs.push(roundLog);
+                room.roundsCount = (room.roundsCount || 0) + 1;
+                const result = resolveGameLogic(room);
+                
+                const roundLog = `第 ${room.roundsCount} 回合：\n${result.log}`;
+                room.battleLogs.push(roundLog);
 
-            if (result.gameOver) {
-                endGame(roomId, result.log, result.endReason, result.winnerKey);
-            } else {
-                io.to(roomId).emit('roundResolved', {
-                    gameState: room.gameState,
-                    log: result.log,
-                    gameOver: false
-                });
-                room.choices.p1 = null;
-                room.choices.p2 = null;
-                startRoomTimer(roomId);
+                if (result.gameOver) {
+                    await endGame(roomId, result.log, result.endReason, result.winnerKey);
+                } else {
+                    io.to(roomId).emit('roundResolved', {
+                        gameState: room.gameState,
+                        log: result.log,
+                        gameOver: false
+                    });
+                    room.choices.p1 = null;
+                    room.choices.p2 = null;
+                    startRoomTimer(roomId);
+                }
+            } catch (err) {
+                console.error("對戰回合處理錯誤:", err);
+                io.to(roomId).emit('errorMsg', '對局結算時發生內部錯誤');
             }
         }
     });
