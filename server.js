@@ -364,7 +364,7 @@ io.on('connection', (socket) => {
             p1: socket.id, 
             p2: 'ai_robot', 
             p1Name: socket.user?.username || `訪客-${socket.id.substring(0, 6)}`,
-            p2Name: '🤖 電腦 AI (單人練習)',
+            p2Name: '電腦 AI (單人練習)',
             choices: { p1: null, p2: null },
             gameState: {
                 p1: { king: {x:4, y:8}, assault: {x:3, y:8}, defense: {x:5, y:8} },
@@ -382,7 +382,7 @@ io.on('connection', (socket) => {
             role: 'p1', 
             state: rooms[roomId].gameState,
             opponent: {
-                username: '🤖 電腦 AI (單人練習)',
+                username: '電腦 AI (單人練習)',
                 avatarUrl: '',
                 mmr: 1200
             }
@@ -561,27 +561,32 @@ io.on('connection', (socket) => {
         const role = room.p1 === socket.id ? 'p1' : 'p2';
         room.choices[role] = action;
         
-        // 🤖 電腦 AI 對戰特別處理
+        // 電腦 AI 對戰特別處理
         if (roomId.startsWith('ai_')) {
-            const aiAction = generateAIAction(room);
-            room.choices.p2 = aiAction;
-            
-            room.roundsCount = (room.roundsCount || 0) + 1;
-            const result = resolveGameLogic(room);
-            
-            const roundLog = `第 ${room.roundsCount} 回合：\n${result.log}`;
-            room.battleLogs.push(roundLog);
+            try {
+                const aiAction = generateAIAction(room);
+                room.choices.p2 = aiAction;
+                
+                room.roundsCount = (room.roundsCount || 0) + 1;
+                const result = resolveGameLogic(room);
+                
+                const roundLog = `第 ${room.roundsCount} 回合：\n${result.log}`;
+                room.battleLogs.push(roundLog);
 
-            if (result.gameOver) {
-                endGame(roomId, result.log, result.endReason, result.winnerKey);
-            } else {
-                socket.emit('roundResolved', {
-                    gameState: room.gameState,
-                    log: result.log,
-                    gameOver: false
-                });
-                room.choices.p1 = null;
-                room.choices.p2 = null;
+                if (result.gameOver) {
+                    await endGame(roomId, result.log, result.endReason, result.winnerKey);
+                } else {
+                    io.to(roomId).emit('roundResolved', {
+                        gameState: room.gameState,
+                        log: result.log,
+                        gameOver: false
+                    });
+                    room.choices.p1 = null;
+                    room.choices.p2 = null;
+                }
+            } catch (err) {
+                console.error("電腦 AI 對戰回合處理錯誤:", err);
+                socket.emit('errorMsg', '電腦對戰結算時發生內部錯誤');
             }
             return;
         }
@@ -854,7 +859,7 @@ function checkChargeHit(attacker, dx, dy, tKing, tDefense) {
     return false;
 }
 
-// 🤖 電腦 AI 決策演算法
+// 電腦 AI 決策演算法
 function generateAIAction(room) {
     const p1 = room.gameState.p1;
     const p2 = room.gameState.p2;
@@ -873,8 +878,8 @@ function generateAIAction(room) {
 
     if (isThreatened) {
         // 面臨威脅：高機率發動大移動閃避，或進行變陣
-        const choices = ['MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_UP', 'MOVE_DOWN'];
-        // 因為 AI 在上方，往左右或往後退 (MOVE_UP) 是比較安全的躲避方式
+        // 因為 AI 在上方，往左右或往後退 (MOVE_DOWN) 是比較安全的躲避方式
+        const choices = ['MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_DOWN'];
         return choices[Math.floor(Math.random() * choices.length)];
     }
 
@@ -884,8 +889,8 @@ function generateAIAction(room) {
         // 25% 機率衝鋒威脅
         return 'CHARGE';
     } else if (rand < 0.65) {
-        // 40% 機率進行大移動 (偏好朝玩家靠近，AI是p2，往前是 MOVE_DOWN)
-        const moves = ['MOVE_DOWN', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_UP'];
+        // 40% 機率進行大移動 (偏好朝玩家靠近，AI是p2，往前是 MOVE_UP)
+        const moves = ['MOVE_UP', 'MOVE_UP', 'MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_DOWN'];
         return moves[Math.floor(Math.random() * moves.length)];
     } else {
         // 35% 機率變陣 (INNER)
