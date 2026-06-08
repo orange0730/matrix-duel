@@ -1,14 +1,37 @@
 // server.js
+require('dotenv').config();
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
+const { createClient } = require('@supabase/supabase-js');
 
 const app = express();
 app.use(cors());
 app.use(express.static(__dirname));
+
+// 初始化 Supabase Client (以 Admin 權限，因為需要更新 wins/losses/mmr)
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+let supabase = null;
+
+if (supabaseUrl && supabaseUrl !== 'your_supabase_project_url' && supabaseServiceKey && supabaseServiceKey !== 'your_supabase_service_role_key') {
+    try {
+        supabase = createClient(supabaseUrl, supabaseServiceKey, {
+            auth: {
+                persistSession: false,
+                autoRefreshToken: false
+            }
+        });
+        console.log("Supabase Client (Admin) 初始化成功！");
+    } catch (err) {
+        console.error("無法初始化 Supabase Client:", err);
+    }
+} else {
+    console.log("⚠️ 尚未配置 Supabase 相關金鑰，將以無帳號訪客模式運行。");
+}
 
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -30,7 +53,15 @@ let rooms = {};
 
 // 廣播目前的排隊狀況給大廳所有人
 function broadcastQueueStatus() {
-    const topThree = matchmakingQueue.slice(0, 3).map(p => p.id);
+    const topThree = matchmakingQueue.slice(0, 3).map(p => {
+        const s = io.sockets.sockets.get(p.id);
+        return {
+            socketId: p.id,
+            username: s?.user?.username || `訪客-${p.id.substring(0, 6)}`,
+            mmr: s?.user?.mmr || 1000,
+            isGuest: s?.user?.isGuest !== false
+        };
+    });
     io.emit('queueStatusUpdate', topThree);
 }
 
@@ -42,8 +73,8 @@ function getActiveGamesList() {
             const room = rooms[roomId];
             return {
                 roomId,
-                p1: room.p1.substring(0, 6),
-                p2: room.p2.substring(0, 6),
+                p1: room.p1Name || room.p1.substring(0, 6),
+                p2: room.p2Name || room.p2.substring(0, 6),
                 roundsCount: room.roundsCount || 0,
                 spectatorCount: room.spectators ? room.spectators.length : 0
             };
@@ -61,8 +92,8 @@ function saveGameHistory(roomId, room, winnerKey, endReason) {
         gameId: roomId,
         mode: roomId.startsWith('match_') ? 'matchmaking' : 'private',
         date: new Date().toISOString(),
-        p1: room.p1.substring(0, 6),
-        p2: room.p2 ? room.p2.substring(0, 6) : '未知',
+        p1: room.p1Name || room.p1.substring(0, 6),
+        p2: room.p2Name || (room.p2 ? room.p2.substring(0, 6) : '未知'),
         winner: winnerKey,
         endReason: endReason,
         roundsCount: room.roundsCount || 0,
@@ -158,7 +189,7 @@ function startRoomTimer(roomId) {
 }
 
 // 結束對局並清理
-function endGame(roomId, logMsg, endReason, winnerKey) {
+async function endGame(roomId, logMsg, endReason, winnerKey) {
     const room = rooms[roomId];
     if (!room) return;
 
@@ -174,10 +205,139 @@ function endGame(roomId, logMsg, endReason, winnerKey) {
     };
     io.to(roomId).emit('roundResolved', result);
 
+    // 只有隨機匹配（matchmaking）模式會結算 MMR 積分與勝敗
+    const isMatchmaking = roomId.startsWith('match_');
+    if (isMatchmaking && room.p2) {
+        const s1 = io.sockets.sockets.get(room.p1);
+        const s2 = io.sockets.sockets.get(room.p2);
+
+        if (s1 && s2 && s1.user.id !== s2.user.id) { // 防止與自己連線洗分
+            let p1Wins = 0, p1Losses = 0, p1MmrChange = 0;
+            let p2Wins = 0, p2Losses = 0, p2MmrChange = 0;
+
+            if (winnerKey === 'p1') {
+                p1Wins = 1; p2Losses = 1;
+                p1MmrChange = 25; p2MmrChange = -25;
+            } else if (winnerKey === 'p2') {
+                p2Wins = 1; p1Losses = 1;
+                p2MmrChange = 25; p1MmrChange = -25;
+            }
+
+            // 更新 s1 (藍方) 資料庫
+            if (!s1.user.isGuest && supabase) {
+                const newMmr = Math.max(0, s1.user.mmr + p1MmrChange);
+                const { data, error } = await supabase
+                    .from('profiles')
+                    .update({
+                        wins: s1.user.wins + p1Wins,
+                        losses: s1.user.losses + p1Losses,
+                        mmr: newMmr
+                    })
+                    .eq('id', s1.user.id)
+                    .select()
+                    .single();
+                
+                if (!error && data) {
+                    s1.user.wins = data.wins;
+                    s1.user.losses = data.losses;
+                    s1.user.mmr = data.mmr;
+                    s1.emit('profileUpdate', s1.user);
+                } else {
+                    console.error("更新藍方戰績失敗:", error);
+                }
+            }
+
+            // 更新 s2 (紅方) 資料庫
+            if (!s2.user.isGuest && supabase) {
+                const newMmr = Math.max(0, s2.user.mmr + p2MmrChange);
+                const { data, error } = await supabase
+                    .from('profiles')
+                    .update({
+                        wins: s2.user.wins + p2Wins,
+                        losses: s2.user.losses + p2Losses,
+                        mmr: newMmr
+                    })
+                    .eq('id', s2.user.id)
+                    .select()
+                    .single();
+
+                if (!error && data) {
+                    s2.user.wins = data.wins;
+                    s2.user.losses = data.losses;
+                    s2.user.mmr = data.mmr;
+                    s2.emit('profileUpdate', s2.user);
+                } else {
+                    console.error("更新紅方戰績失敗:", error);
+                }
+            }
+        }
+    }
+
     saveGameHistory(roomId, room, winnerKey, endReason);
     delete rooms[roomId];
     broadcastActiveGames();
 }
+
+// Socket.IO 身份驗證 Middleware
+io.use(async (socket, next) => {
+    const token = socket.handshake.auth?.token;
+    
+    // 預設訪客身分
+    socket.user = {
+        id: socket.id,
+        username: `訪客-${socket.id.substring(0, 6)}`,
+        avatarUrl: '',
+        wins: 0,
+        losses: 0,
+        mmr: 1000,
+        isGuest: true
+    };
+
+    if (supabase && token) {
+        try {
+            // 用 token 向 Supabase 取得使用者資訊
+            const { data: { user }, error } = await supabase.auth.getUser(token);
+            if (!error && user) {
+                // 向 profiles 資料表查詢戰績與個人資訊
+                const { data: profile, error: dbError } = await supabase
+                    .from('profiles')
+                    .select('*')
+                    .eq('id', user.id)
+                    .single();
+
+                if (!dbError && profile) {
+                    socket.user = {
+                        id: user.id,
+                        username: profile.username || user.user_metadata?.full_name || user.user_metadata?.name || '會員玩家',
+                        avatarUrl: profile.avatar_url || user.user_metadata?.avatar_url || '',
+                        wins: profile.wins,
+                        losses: profile.losses,
+                        mmr: profile.mmr,
+                        isGuest: false
+                    };
+                    console.log(`會員玩家連線已驗證: ${socket.user.username} (MMR: ${socket.user.mmr})`);
+                } else {
+                    console.log(`已登入但找不到 Profile 記錄，嘗試以 Auth 資料填寫`);
+                    // 萬一 Trigger 還沒寫入，降級回 Auth 資訊
+                    socket.user = {
+                        id: user.id,
+                        username: user.user_metadata?.full_name || user.user_metadata?.name || '會員玩家',
+                        avatarUrl: user.user_metadata?.avatar_url || '',
+                        wins: 0,
+                        losses: 0,
+                        mmr: 1000,
+                        isGuest: false
+                    };
+                }
+            } else {
+                console.log("Token 驗證失敗或已過期，以訪客身分建立連線");
+            }
+        } catch (err) {
+            console.error("驗證 JWT 過程中發生錯誤:", err);
+        }
+    }
+    next();
+});
 
 io.on('connection', (socket) => {
     console.log(`玩家連線: ${socket.id}`);
@@ -230,9 +390,12 @@ io.on('connection', (socket) => {
     socket.on('createPrivateRoom', () => {
         const roomId = Math.floor(100000 + Math.random() * 900000).toString();
         socket.join(roomId);
+        const s1 = io.sockets.sockets.get(socket.id);
         rooms[roomId] = {
             p1: socket.id, 
             p2: null, 
+            p1Name: s1?.user?.username || `訪客-${socket.id.substring(0, 6)}`,
+            p2Name: null,
             choices: { p1: null, p2: null },
             gameState: {
                 p1: { king: {x:4, y:8}, assault: {x:3, y:8}, defense: {x:5, y:8} },
@@ -267,11 +430,33 @@ io.on('connection', (socket) => {
             broadcastQueueStatus();
 
             room.p2 = socket.id;
+            const s1 = io.sockets.sockets.get(room.p1);
+            const s2 = io.sockets.sockets.get(room.p2);
+            room.p2Name = s2?.user?.username || `訪客-${socket.id.substring(0, 6)}`;
+
             socket.join(roomId);
             
-            // 廣播遊戲開始
-            io.to(room.p1).emit('gameStart', { roomId, role: 'p1', state: room.gameState });
-            io.to(room.p2).emit('gameStart', { roomId, role: 'p2', state: room.gameState });
+            // 廣播遊戲開始 (附帶對手資訊以呈現精美 VS 介面)
+            io.to(room.p1).emit('gameStart', { 
+                roomId, 
+                role: 'p1', 
+                state: room.gameState,
+                opponent: {
+                    username: s2?.user?.username || `訪客-${room.p2.substring(0, 6)}`,
+                    avatarUrl: s2?.user?.avatarUrl || '',
+                    mmr: s2?.user?.mmr || 1000
+                }
+            });
+            io.to(room.p2).emit('gameStart', { 
+                roomId, 
+                role: 'p2', 
+                state: room.gameState,
+                opponent: {
+                    username: s1?.user?.username || `訪客-${room.p1.substring(0, 6)}`,
+                    avatarUrl: s1?.user?.avatarUrl || '',
+                    mmr: s1?.user?.mmr || 1000
+                }
+            });
             
             broadcastActiveGames();
             startRoomTimer(roomId);
@@ -298,8 +483,8 @@ io.on('connection', (socket) => {
             gameState: room.gameState,
             roundsCount: room.roundsCount || 0,
             battleLogs: room.battleLogs || [],
-            p1: room.p1.substring(0, 6),
-            p2: room.p2 ? room.p2.substring(0, 6) : '等待中',
+            p1: room.p1Name || room.p1.substring(0, 6),
+            p2: room.p2Name || (room.p2 ? room.p2.substring(0, 6) : '等待中'),
             endTime: room.endTime,
             p1Ready: !!room.choices.p1,
             p2Ready: !!room.choices.p2
@@ -425,12 +610,17 @@ io.on('connection', (socket) => {
 
 function startGame(p1Id, p2Id) {
     const roomId = `match_${Date.now()}`;
+    const s1 = io.sockets.sockets.get(p1Id);
+    const s2 = io.sockets.sockets.get(p2Id);
+
     io.sockets.sockets.get(p1Id).join(roomId);
     io.sockets.sockets.get(p2Id).join(roomId);
 
     rooms[roomId] = {
         p1: p1Id, 
         p2: p2Id, 
+        p1Name: s1?.user?.username || `訪客-${p1Id.substring(0, 6)}`,
+        p2Name: s2?.user?.username || `訪客-${p2Id.substring(0, 6)}`,
         choices: { p1: null, p2: null },
         gameState: {
             p1: { king: {x:4, y:8}, assault: {x:3, y:8}, defense: {x:5, y:8} },
@@ -446,8 +636,27 @@ function startGame(p1Id, p2Id) {
     // 雙向佇列清理
     matchmakingQueue = matchmakingQueue.filter(p => p.id !== p1Id && p.id !== p2Id);
 
-    io.to(p1Id).emit('gameStart', { roomId, role: 'p1', state: rooms[roomId].gameState });
-    io.to(p2Id).emit('gameStart', { roomId, role: 'p2', state: rooms[roomId].gameState });
+    // 廣播遊戲開始 (附帶對手資訊以呈現精美 VS 介面)
+    io.to(p1Id).emit('gameStart', { 
+        roomId, 
+        role: 'p1', 
+        state: rooms[roomId].gameState,
+        opponent: {
+            username: s2?.user?.username || `訪客-${p2Id.substring(0, 6)}`,
+            avatarUrl: s2?.user?.avatarUrl || '',
+            mmr: s2?.user?.mmr || 1000
+        }
+    });
+    io.to(p2Id).emit('gameStart', { 
+        roomId, 
+        role: 'p2', 
+        state: rooms[roomId].gameState,
+        opponent: {
+            username: s1?.user?.username || `訪客-${p1Id.substring(0, 6)}`,
+            avatarUrl: s1?.user?.avatarUrl || '',
+            mmr: s1?.user?.mmr || 1000
+        }
+    });
     
     broadcastQueueStatus();
     broadcastActiveGames();

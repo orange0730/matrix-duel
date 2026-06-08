@@ -359,3 +359,224 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     50% { box-shadow: inset 0 0 15px rgba(16, 185, 129, 0.7); }
     100% { box-shadow: inset 0 0 5px rgba(16, 185, 129, 0.3); }
 }
+
+/* ==========================================
+   Supabase OAuth 登入面板與戰績樣式
+   ========================================== */
+
+.auth-panel {
+    background: rgba(13, 13, 23, 0.95);
+    border: 1px solid #1e1b4b;
+    border-radius: 12px;
+    padding: 15px 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5), inset 0 0 10px rgba(99, 102, 241, 0.15);
+    transition: all 0.3s ease;
+}
+
+.auth-tip {
+    font-size: 0.85rem;
+    color: #94a3b8;
+    margin-top: 0;
+    margin-bottom: 12px;
+    text-align: center;
+}
+
+.oauth-buttons {
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+}
+
+.oauth-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 20px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    border: 1px solid transparent;
+    color: #ffffff;
+    background: transparent;
+}
+
+.oauth-icon {
+    width: 18px;
+    height: 18px;
+}
+
+.google-btn {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.google-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: #ffffff;
+    box-shadow: 0 0 15px rgba(255, 255, 255, 0.3);
+}
+
+.discord-btn {
+    background: rgba(88, 101, 242, 0.15);
+    border: 1px solid rgba(88, 101, 242, 0.4);
+}
+
+.discord-btn:hover {
+    background: #5865F2;
+    border-color: #5865F2;
+    box-shadow: 0 0 15px rgba(88, 101, 242, 0.6);
+}
+
+/* 已登入會員資訊區 */
+.user-profile {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.user-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #818cf8;
+    box-shadow: 0 0 10px rgba(129, 140, 248, 0.6);
+}
+
+.user-details {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+}
+
+.user-name {
+    font-size: 1.05rem;
+    font-weight: bold;
+    color: #f8fafc;
+    text-shadow: 0 0 5px rgba(255, 255, 255, 0.3);
+}
+
+.user-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.stat-tag {
+    font-size: 0.75rem;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+}
+
+.mmr-tag {
+    background: rgba(167, 139, 250, 0.15);
+    color: #c084fc;
+    border-color: rgba(167, 139, 250, 0.3);
+    box-shadow: 0 0 5px rgba(167, 139, 250, 0.2);
+}
+
+.win-tag {
+    background: rgba(16, 185, 129, 0.15);
+    color: #34d399;
+    border-color: rgba(16, 185, 129, 0.3);
+}
+
+.lose-tag {
+    background: rgba(239, 68, 68, 0.15);
+    color: #f87171;
+    border-color: rgba(239, 68, 68, 0.3);
+}
+
+.rate-tag {
+    background: rgba(99, 102, 241, 0.15);
+    color: #818cf8;
+    border-color: rgba(99, 102, 241, 0.3);
+}
+
+.logout-btn {
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    border-radius: 6px;
+    background: rgba(239, 68, 68, 0.1);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.logout-btn:hover {
+    background: #ef4444;
+    color: #ffffff;
+    box-shadow: 0 0 10px rgba(239, 68, 68, 0.5);
+}
+
+/* ==========================================
+   電競排位對決列樣式 (match-vs-bar)
+   ========================================== */
+
+.match-vs-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(8, 8, 16, 0.9);
+    border: 1px solid #1e1b4b;
+    border-radius: 10px;
+    padding: 10px 20px;
+    margin-bottom: 15px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+}
+
+.vs-player {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 42%;
+}
+
+.p1-vs-side {
+    justify-content: flex-start;
+    color: #3b82f6;
+    text-shadow: 0 0 8px rgba(59, 130, 246, 0.5);
+    font-weight: bold;
+}
+
+.p2-vs-side {
+    justify-content: flex-end;
+    color: #ef4444;
+    text-shadow: 0 0 8px rgba(239, 68, 68, 0.5);
+    font-weight: bold;
+}
+
+.vs-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1.5px solid currentColor;
+    box-shadow: 0 0 6px currentColor;
+}
+
+.vs-mmr-badge {
+    font-size: 0.75rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #94a3b8;
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+
+.vs-divider {
+    font-size: 1.2rem;
+    font-weight: 900;
+    font-style: italic;
+    color: #a78bfa;
+    text-shadow: 0 0 12px #a78bfa;
+    width: 16%;
+    text-align: center;
+}
