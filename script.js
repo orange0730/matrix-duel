@@ -578,6 +578,8 @@ function bindSocketEvents() {
             document.getElementById('action-status').innerText = '🏁 對局結束';
             document.getElementById('action-status').style.color = '#ef4444';
             document.getElementById('action-buttons-group').style.display = 'none';
+            // 彈出結算畫面
+            showGameOverModal(result.winnerKey, result.endReason, result.log);
         } else {
             if (myRole === 'spectator') {
                 document.getElementById('action-status').innerText = '👀 觀戰中，等候玩家出牌...';
@@ -722,11 +724,23 @@ function bindSocketEvents() {
 if (supabaseClient) {
     supabaseClient.auth.onAuthStateChange(async (event, session) => {
         if (session && session.user) {
-            const { data: profile } = await supabaseClient
-                .from('profiles')
-                .select('*')
-                .eq('id', session.user.id)
-                .single();
+            let profile = null;
+            try {
+                // 嘗試獲取資料庫個人檔案
+                const { data, error } = await supabaseClient
+                    .from('profiles')
+                    .select('*')
+                    .eq('id', session.user.id)
+                    .single();
+                
+                if (!error && data) {
+                    profile = data;
+                } else {
+                    console.warn("無法取得 Profile，將使用 Auth 中繼資料：", error);
+                }
+            } catch (err) {
+                console.error("讀取 Profile 過程中發生異常：", err);
+            }
             
             const userMetadata = session.user.user_metadata;
             currentUser = {
@@ -750,4 +764,84 @@ if (supabaseClient) {
 } else {
     // 降級模式：直接初始化 Socket.IO
     initSocket(null);
+}
+
+// ---- 對局結算彈窗邏輯 ----
+function closeGameOverModal() {
+    document.getElementById('game-over-modal').style.display = 'none';
+    backToLobby();
+}
+
+function showGameOverModal(winnerKey, endReason, lastLog) {
+    const modal = document.getElementById('game-over-modal');
+    const titleEl = document.getElementById('game-over-title');
+    const bodyEl = document.getElementById('game-over-body');
+    
+    const isSpectator = myRole === 'spectator';
+    const isMatchmaking = currentRoomId && currentRoomId.startsWith('match_');
+    const isGuest = currentUser ? currentUser.isGuest : true;
+    
+    let outcome = 'draw'; // 'victory' | 'defeat' | 'draw'
+    if (!isSpectator) {
+        if (winnerKey === 'draw') {
+            outcome = 'draw';
+        } else {
+            outcome = winnerKey === myRole ? 'victory' : 'defeat';
+        }
+    }
+    
+    // 1. 設定標題與樣式
+    if (isSpectator) {
+        titleEl.innerText = "🏁 對局結束";
+        titleEl.className = "draw-title";
+    } else if (outcome === 'victory') {
+        titleEl.innerText = "🏆 VICTORY 勝利";
+        titleEl.className = "victory-title";
+    } else if (outcome === 'defeat') {
+        titleEl.innerText = "💀 DEFEAT 戰敗";
+        titleEl.className = "defeat-title";
+    } else {
+        titleEl.innerText = "🤝 DRAW 平手";
+        titleEl.className = "draw-title";
+    }
+    
+    // 2. 準備資訊內容
+    let statsHtml = '';
+    if (isSpectator) {
+        const winnerName = winnerKey === 'p1' ? '藍方' : (winnerKey === 'p2' ? '紅方' : '雙方平手');
+        statsHtml = `
+            <div class="game-over-stats-box">
+                <p>📊 <b>判定結果：</b>${winnerName}獲勝</p>
+                <p>📜 <b>結束原因：</b>${endReason || '對局正常結束'}</p>
+            </div>
+        `;
+    } else {
+        let statsDetail = '';
+        if (outcome === 'victory') {
+            statsDetail = `
+                <p>📈 <b>戰績更新：</b>勝場 +1</p>
+                ${(isMatchmaking && !isGuest) ? '<p>⚡ <b>MMR 積分：</b><span class="mmr-change-up">+25</span></p>' : '<p>💡 <b>模式說明：</b>非匹配模式或以訪客遊玩，不變動積分</p>'}
+            `;
+        } else if (outcome === 'defeat') {
+            statsDetail = `
+                <p>📉 <b>戰績更新：</b>敗場 +1</p>
+                ${(isMatchmaking && !isGuest) ? '<p>⚡ <b>MMR 積分：</b><span class="mmr-change-down">-25</span></p>' : '<p>💡 <b>模式說明：</b>非匹配模式或以訪客遊玩，不變動積分</p>'}
+            `;
+        } else {
+            statsDetail = `
+                <p>🤝 <b>戰績更新：</b>平手</p>
+                <p>⚡ <b>MMR 積分：</b>無變動</p>
+            `;
+        }
+        
+        statsHtml = `
+            <div class="game-over-stats-box">
+                ${statsDetail}
+                <p class="game-over-reason">📜 <b>原因：</b>${endReason || '對局正常結束'}</p>
+            </div>
+        `;
+    }
+    
+    bodyEl.innerHTML = statsHtml;
+    modal.style.display = 'flex';
 }

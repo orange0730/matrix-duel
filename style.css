@@ -580,3 +580,81 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     width: 16%;
     text-align: center;
 }
+
+/* ==========================================
+   對局結算彈窗樣式 (game-over-modal)
+   ========================================== */
+
+.game-over-content {
+    max-width: 420px;
+    border: 2px solid #1e1b4b;
+    box-shadow: 0 0 30px rgba(99, 102, 241, 0.4);
+    animation: modalPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    text-align: center;
+}
+
+@keyframes modalPop {
+    from { transform: scale(0.8); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+
+.victory-title {
+    color: #10b981;
+    font-size: 2.4rem;
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-shadow: 0 0 15px rgba(16, 185, 129, 0.7);
+    margin-bottom: 15px;
+    font-style: italic;
+}
+
+.defeat-title {
+    color: #ef4444;
+    font-size: 2.4rem;
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-shadow: 0 0 15px rgba(239, 68, 68, 0.7);
+    margin-bottom: 15px;
+    font-style: italic;
+}
+
+.draw-title {
+    color: #94a3b8;
+    font-size: 2.4rem;
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-shadow: 0 0 15px rgba(148, 163, 184, 0.7);
+    margin-bottom: 15px;
+    font-style: italic;
+}
+
+.game-over-stats-box {
+    background: rgba(8, 8, 16, 0.85);
+    border: 1px solid #22223b;
+    border-radius: 8px;
+    padding: 15px;
+    margin: 15px 0 20px 0;
+    font-size: 0.95rem;
+    color: #e2e8f0;
+    line-height: 1.8;
+    text-align: left;
+}
+
+.game-over-reason {
+    color: #94a3b8;
+    font-size: 0.85rem;
+    margin-bottom: 15px;
+    font-style: italic;
+}
+
+.mmr-change-up {
+    color: #10b981;
+    font-weight: bold;
+    text-shadow: 0 0 5px rgba(16, 185, 129, 0.3);
+}
+
+.mmr-change-down {
+    color: #ef4444;
+    font-weight: bold;
+    text-shadow: 0 0 5px rgba(239, 68, 68, 0.3);
+}

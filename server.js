@@ -201,7 +201,9 @@ async function endGame(roomId, logMsg, endReason, winnerKey) {
     const result = {
         gameState: room.gameState,
         log: logMsg,
-        gameOver: true
+        gameOver: true,
+        winnerKey: winnerKey,
+        endReason: endReason
     };
     io.to(roomId).emit('roundResolved', result);
 
