@@ -136,7 +136,11 @@ function saveGameHistory(roomId, room, winnerKey, endReason) {
 function isValidAction(action) {
     if (!action) return false;
     if (typeof action === 'string') {
-        return ['CHARGE', 'MOVE_UP', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT'].includes(action);
+        return [
+            'CHARGE', 
+            'MOVE_UP', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT',
+            'MOVE_UP_LEFT', 'MOVE_UP_RIGHT', 'MOVE_DOWN_LEFT', 'MOVE_DOWN_RIGHT'
+        ].includes(action);
     }
     if (typeof action === 'object') {
         if (action.type !== 'INNER' || !action.payload) return false;
@@ -788,8 +792,39 @@ function resolveGameLogic(room) {
     let winnerKey = 'draw';
     let endReason = '';
 
-    if (act1 && act1.type === 'INNER') executeInnerMove(state.p1, act1.payload, logs, "藍方");
-    if (act2 && act2.type === 'INNER') executeInnerMove(state.p2, act2.payload, logs, "紅方");
+    // 保存 Phase 1 原本的狀態，以備變陣碰撞時還原
+    const p1OrigInner = JSON.parse(JSON.stringify(state.p1));
+    const p2OrigInner = JSON.parse(JSON.stringify(state.p2));
+    
+    let p1InnerMoved = false;
+    let p2InnerMoved = false;
+
+    if (act1 && act1.type === 'INNER') {
+        executeInnerMove(state.p1, act1.payload, logs, "藍方");
+        p1InnerMoved = true;
+    }
+    if (act2 && act2.type === 'INNER') {
+        executeInnerMove(state.p2, act2.payload, logs, "紅方");
+        p2InnerMoved = true;
+    }
+
+    // 處理 Phase 1 (變陣) 碰撞
+    if (p1InnerMoved || p2InnerMoved) {
+        let p1Collision = hasCollision(state.p1, state.p2);
+        if (p1Collision) {
+            state.p1 = JSON.parse(JSON.stringify(p1OrigInner));
+            if (p1InnerMoved) {
+                logs.push("藍方變陣位置與紅方棋子衝突，變陣被阻擋！");
+            }
+        }
+        let p2Collision = hasCollision(state.p2, state.p1);
+        if (p2Collision) {
+            state.p2 = JSON.parse(JSON.stringify(p2OrigInner));
+            if (p2InnerMoved) {
+                logs.push("紅方變陣位置與藍方棋子衝突，變陣被阻擋！");
+            }
+        }
+    }
 
     let p1ActionStr = (act1 && act1.type) ? 'INNER' : act1;
     let p2ActionStr = (act2 && act2.type) ? 'INNER' : act2;
@@ -828,8 +863,51 @@ function resolveGameLogic(room) {
     }
 
     if (!gameOver) {
-        if (p1ActionStr.startsWith('MOVE_')) executeMove(state.p1, p1ActionStr, 1);
-        if (p2ActionStr.startsWith('MOVE_')) executeMove(state.p2, p2ActionStr, 2);
+        // 保存 Phase 2 原本的狀態，以備大移動碰撞時還原
+        const p1BeforeMove = JSON.parse(JSON.stringify(state.p1));
+        const p2BeforeMove = JSON.parse(JSON.stringify(state.p2));
+        
+        let p1Moved = false;
+        let p2Moved = false;
+
+        if (p1ActionStr && p1ActionStr.startsWith('MOVE_')) {
+            executeMove(state.p1, p1ActionStr, 1);
+            p1Moved = true;
+        }
+        if (p2ActionStr && p2ActionStr.startsWith('MOVE_')) {
+            executeMove(state.p2, p2ActionStr, 2);
+            p2Moved = true;
+        }
+
+        // 處理 Phase 2 (大移動) 碰撞
+        if (p1Moved || p2Moved) {
+            const p1CollidesNewP2 = hasCollision(state.p1, state.p2);
+            if (p1CollidesNewP2) {
+                const p1CollidesOrigP2 = hasCollision(state.p1, p2BeforeMove);
+                const p2CollidesOrigP1 = hasCollision(state.p2, p1BeforeMove);
+                
+                if (p1Moved && p1CollidesOrigP2) {
+                    state.p1 = JSON.parse(JSON.stringify(p1BeforeMove));
+                    logs.push("藍方大移動位置與紅方棋子衝突，移動被阻擋！");
+                }
+                if (p2Moved && p2CollidesOrigP1) {
+                    state.p2 = JSON.parse(JSON.stringify(p2BeforeMove));
+                    logs.push("紅方大移動位置與藍方棋子衝突，移動被阻擋！");
+                }
+                
+                // 再檢查一次以新位置判定（雙方都移動，且走到同一個格子）
+                if (hasCollision(state.p1, state.p2)) {
+                    if (p1Moved) {
+                        state.p1 = JSON.parse(JSON.stringify(p1BeforeMove));
+                        logs.push("藍方大移動路徑發生衝突，退回原位！");
+                    }
+                    if (p2Moved) {
+                        state.p2 = JSON.parse(JSON.stringify(p2BeforeMove));
+                        logs.push("紅方大移動路徑發生衝突，退回原位！");
+                    }
+                }
+            }
+        }
 
         if (state.p1.king.x === state.p2.king.x && state.p1.king.y === state.p2.king.y) {
             logs.push("雙方王正面相撞，同歸於盡！平手！");
@@ -840,6 +918,19 @@ function resolveGameLogic(room) {
     }
 
     return { gameState: state, log: logs.join('\n'), gameOver, winnerKey, endReason };
+}
+
+function hasCollision(playerA, playerB) {
+    const piecesA = [playerA.king, playerA.assault, playerA.defense];
+    const piecesB = [playerB.king, playerB.assault, playerB.defense];
+    for (const pA of piecesA) {
+        for (const pB of piecesB) {
+            if (pA.x === pB.x && pA.y === pB.y) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 function executeInnerMove(playerState, payload, logs, teamName) {
@@ -873,10 +964,10 @@ function executeMove(playerState, action, playerNum) {
     const downDy = playerNum === 1 ? 1 : -1;
     const leftDx = playerNum === 1 ? -1 : 1;
     const rightDx = playerNum === 1 ? 1 : -1;
-    if (action === 'MOVE_UP') dy = upDy;
-    if (action === 'MOVE_DOWN') dy = downDy;
-    if (action === 'MOVE_LEFT') dx = leftDx;
-    if (action === 'MOVE_RIGHT') dx = rightDx;
+    if (action.includes('UP')) dy = upDy;
+    if (action.includes('DOWN')) dy = downDy;
+    if (action.includes('LEFT')) dx = leftDx;
+    if (action.includes('RIGHT')) dx = rightDx;
     const nK = { x: playerState.king.x + dx, y: playerState.king.y + dy };
     const nA = { x: playerState.assault.x + dx, y: playerState.assault.y + dy };
     const nD = { x: playerState.defense.x + dx, y: playerState.defense.y + dy };
@@ -918,8 +1009,8 @@ function generateAIAction(room) {
 
     if (isThreatened) {
         // 面臨威脅：高機率發動大移動閃避，或進行變陣
-        // 因為 AI 在上方，往左右或往後退 (MOVE_DOWN) 是比較安全的躲避方式
-        const choices = ['MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_DOWN'];
+        // 因為 AI 在上方，往左右、後退或後退斜角是比較安全的躲避方式
+        const choices = ['MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_DOWN', 'MOVE_DOWN_LEFT', 'MOVE_DOWN_RIGHT'];
         return choices[Math.floor(Math.random() * choices.length)];
     }
 
@@ -929,8 +1020,8 @@ function generateAIAction(room) {
         // 25% 機率衝鋒威脅
         return 'CHARGE';
     } else if (rand < 0.65) {
-        // 40% 機率進行大移動 (偏好朝玩家靠近，AI是p2，往前是 MOVE_UP)
-        const moves = ['MOVE_UP', 'MOVE_UP', 'MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_DOWN'];
+        // 40% 機率進行大移動 (偏好朝玩家靠近，AI是p2，往前是 MOVE_UP 或斜向往前)
+        const moves = ['MOVE_UP', 'MOVE_UP', 'MOVE_UP_LEFT', 'MOVE_UP_RIGHT', 'MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_DOWN'];
         return moves[Math.floor(Math.random() * moves.length)];
     } else {
         // 35% 機率變陣 (INNER)

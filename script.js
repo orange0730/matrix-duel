@@ -370,7 +370,11 @@ function renderBoard() {
                         { dir: 'UP', x: myKing.x, y: isP2 ? myKing.y + 1 : myKing.y - 1 },
                         { dir: 'DOWN', x: myKing.x, y: isP2 ? myKing.y - 1 : myKing.y + 1 },
                         { dir: 'LEFT', x: isP2 ? myKing.x + 1 : myKing.x - 1, y: myKing.y },
-                        { dir: 'RIGHT', x: isP2 ? myKing.x - 1 : myKing.x + 1, y: myKing.y }
+                        { dir: 'RIGHT', x: isP2 ? myKing.x - 1 : myKing.x + 1, y: myKing.y },
+                        { dir: 'UP_LEFT', x: isP2 ? myKing.x + 1 : myKing.x - 1, y: isP2 ? myKing.y + 1 : myKing.y - 1 },
+                        { dir: 'UP_RIGHT', x: isP2 ? myKing.x - 1 : myKing.x + 1, y: isP2 ? myKing.y + 1 : myKing.y - 1 },
+                        { dir: 'DOWN_LEFT', x: isP2 ? myKing.x + 1 : myKing.x - 1, y: isP2 ? myKing.y - 1 : myKing.y + 1 },
+                        { dir: 'DOWN_RIGHT', x: isP2 ? myKing.x - 1 : myKing.x + 1, y: isP2 ? myKing.y - 1 : myKing.y + 1 }
                     ];
                     
                     adjacent.forEach(adj => {
