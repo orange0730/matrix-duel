@@ -136,24 +136,96 @@ function saveGameHistory(roomId, room, winnerKey, endReason) {
 function isValidAction(action) {
     if (!action) return false;
     if (typeof action === 'string') {
-        return [
-            'CHARGE', 
+        if ([
             'MOVE_UP', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT',
             'MOVE_UP_LEFT', 'MOVE_UP_RIGHT', 'MOVE_DOWN_LEFT', 'MOVE_DOWN_RIGHT'
-        ].includes(action);
+        ].includes(action)) {
+            return true;
+        }
+        if ([
+            'CHARGE_piece1', 'CHARGE_piece2', 'DISRUPT_piece1', 'DISRUPT_piece2',
+            'CHARGE' // 相容舊版
+        ].includes(action)) {
+            return true;
+        }
+        return false;
     }
     if (typeof action === 'object') {
         if (action.type !== 'INNER' || !action.payload) return false;
         const { piece, targetOffset } = action.payload;
-        if (piece !== 'assault' && piece !== 'defense') return false;
+        if (piece !== 'piece1' && piece !== 'piece2' && piece !== 'assault' && piece !== 'defense') return false;
         if (!targetOffset || typeof targetOffset.x !== 'number' || typeof targetOffset.y !== 'number') return false;
         const dx = Math.round(targetOffset.x);
         const dy = Math.round(targetOffset.y);
-        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) return false;
+        // 刺客變陣範圍可達 5x5 (距離 2)，其餘 3x3 (距離 1)
+        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) return false;
         if (dx === 0 && dy === 0) return false;
         return true;
     }
     return false;
+}
+
+// ---- 全新兵種伺服端輔助函式 ----
+
+function getBastionExtraOffset(dx, dy, playerNum) {
+    const dir = playerNum === 1 ? -1 : 1;
+    if (dx === -1 && dy === 0) return { x: -1, y: dir };
+    if (dx === 1 && dy === 0) return { x: 1, y: dir };
+    if (dx === 0 && dy === dir) return { x: -1, y: dir };
+    if (dx === -1 && dy === dir) return { x: 0, y: dir };
+    if (dx === 1 && dy === dir) return { x: 0, y: dir };
+    if (dx === 0 && dy === -dir) return { x: -1, y: -dir };
+    if (dx === -1 && dy === -dir) return { x: -1, y: 0 };
+    if (dx === 1 && dy === -dir) return { x: 1, y: 0 };
+    return { x: dx, y: dy };
+}
+
+function createPieceObject(type, startX, startY, playerNum) {
+    const p = { type, x: startX, y: startY };
+    if (type === 'bastion') {
+        const extraOffset = getBastionExtraOffset(startX - 4, startY - (playerNum === 1 ? 8 : 0), playerNum);
+        p.extraX = 4 + extraOffset.x;
+        p.extraY = (playerNum === 1 ? 8 : 0) + extraOffset.y;
+    }
+    return p;
+}
+
+function createInitialState(p1Pieces, p2Pieces) {
+    const p1List = (p1Pieces && p1Pieces.length === 2) ? p1Pieces : ['assault', 'defense'];
+    const p2List = (p2Pieces && p2Pieces.length === 2) ? p2Pieces : ['assault', 'defense'];
+    
+    return {
+        p1: {
+            king: { type: 'king', x: 4, y: 8 },
+            piece1: createPieceObject(p1List[0], 3, 8, 1),
+            piece2: createPieceObject(p1List[1], 5, 8, 1)
+        },
+        p2: {
+            king: { type: 'king', x: 4, y: 0 },
+            piece1: createPieceObject(p2List[0], 3, 0, 2),
+            piece2: createPieceObject(p2List[1], 5, 0, 2)
+        }
+    };
+}
+
+function getRandomAIPieces() {
+    const pool = ['assault', 'defense', 'assassin', 'bastion', 'disrupter'];
+    const first = pool[Math.floor(Math.random() * pool.length)];
+    const remaining = pool.filter(p => p !== first);
+    const second = remaining[Math.floor(Math.random() * remaining.length)];
+    return [first, second];
+}
+
+function getChineseName(type) {
+    const names = {
+        'king': '國王',
+        'assault': '突擊兵',
+        'defense': '防禦兵',
+        'assassin': '影曜刺客',
+        'bastion': '鋼鐵堡壘',
+        'disrupter': '時空干擾者'
+    };
+    return names[type] || type;
 }
 
 // 回合超時處理
@@ -387,7 +459,7 @@ io.on('connection', (socket) => {
     });
 
     // ---- 0. 電腦 AI 對戰 ----
-    socket.on('joinAIRoom', () => {
+    socket.on('joinAIRoom', (payload) => {
         // 檢查是否已在其他房間遊戲中
         for (const rId in rooms) {
             if (rooms[rId].p1 === socket.id || rooms[rId].p2 === socket.id) {
@@ -395,6 +467,9 @@ io.on('connection', (socket) => {
                 return;
             }
         }
+
+        const pieces = (payload && Array.isArray(payload.pieces)) ? payload.pieces : ['assault', 'defense'];
+        const aiPieces = getRandomAIPieces();
 
         const roomId = `ai_${Date.now()}`;
         socket.join(roomId);
@@ -405,10 +480,7 @@ io.on('connection', (socket) => {
             p1Name: socket.user?.username || `訪客-${socket.id.substring(0, 6)}`,
             p2Name: '電腦 AI (單人練習)',
             choices: { p1: null, p2: null },
-            gameState: {
-                p1: { king: {x:4, y:8}, assault: {x:3, y:8}, defense: {x:5, y:8} },
-                p2: { king: {x:4, y:0}, assault: {x:3, y:0}, defense: {x:5, y:0} }
-            },
+            gameState: createInitialState(pieces, aiPieces),
             spectators: [],
             roundsCount: 0,
             battleLogs: [],
@@ -431,7 +503,7 @@ io.on('connection', (socket) => {
     });
 
     // ---- 1. 隨機匹配（或點擊看板匹配） ----
-    socket.on('joinMatchmaking', (targetId = null) => {
+    socket.on('joinMatchmaking', (payload) => {
         // 檢查是否已在其他房間遊戲中
         for (const rId in rooms) {
             if (rooms[rId].p1 === socket.id || rooms[rId].p2 === socket.id) {
@@ -439,6 +511,20 @@ io.on('connection', (socket) => {
                 return;
             }
         }
+
+        let targetId = null;
+        let pieces = ['assault', 'defense'];
+        if (payload) {
+            if (typeof payload === 'string') {
+                targetId = payload;
+            } else if (typeof payload === 'object') {
+                targetId = payload.targetId || null;
+                if (Array.isArray(payload.pieces)) {
+                    pieces = payload.pieces;
+                }
+            }
+        }
+        socket.selectedPieces = pieces;
 
         // 如果是正常排隊
         if (!targetId) {
@@ -472,7 +558,10 @@ io.on('connection', (socket) => {
     });
 
     // ---- 2. 好友房間 ----
-    socket.on('createPrivateRoom', () => {
+    socket.on('createPrivateRoom', (payload) => {
+        const pieces = (payload && Array.isArray(payload.pieces)) ? payload.pieces : ['assault', 'defense'];
+        socket.selectedPieces = pieces;
+
         const roomId = Math.floor(100000 + Math.random() * 900000).toString();
         socket.join(roomId);
         const s1 = io.sockets.sockets.get(socket.id);
@@ -482,10 +571,7 @@ io.on('connection', (socket) => {
             p1Name: s1?.user?.username || `訪客-${socket.id.substring(0, 6)}`,
             p2Name: null,
             choices: { p1: null, p2: null },
-            gameState: {
-                p1: { king: {x:4, y:8}, assault: {x:3, y:8}, defense: {x:5, y:8} },
-                p2: { king: {x:4, y:0}, assault: {x:3, y:0}, defense: {x:5, y:0} }
-            },
+            gameState: createInitialState(pieces, ['assault', 'defense']),
             spectators: [],
             roundsCount: 0,
             battleLogs: [],
@@ -495,7 +581,21 @@ io.on('connection', (socket) => {
         socket.emit('roomCreated', roomId);
     });
 
-    socket.on('joinPrivateRoom', (roomId) => {
+    socket.on('joinPrivateRoom', (payload) => {
+        let roomId = null;
+        let pieces = ['assault', 'defense'];
+        if (payload) {
+            if (typeof payload === 'string') {
+                roomId = payload;
+            } else if (typeof payload === 'object') {
+                roomId = payload.roomId;
+                if (Array.isArray(payload.pieces)) {
+                    pieces = payload.pieces;
+                }
+            }
+        }
+        socket.selectedPieces = pieces;
+
         const room = rooms[roomId];
         if (room && !room.p2) {
             // 檢查是否已在其他房間遊戲中
@@ -518,6 +618,9 @@ io.on('connection', (socket) => {
             const s1 = io.sockets.sockets.get(room.p1);
             const s2 = io.sockets.sockets.get(room.p2);
             room.p2Name = s2?.user?.username || `訪客-${socket.id.substring(0, 6)}`;
+            
+            // Re-initialize game state dynamically with both players' choices
+            room.gameState = createInitialState(s1?.selectedPieces, s2?.selectedPieces);
 
             socket.join(roomId);
             
@@ -742,10 +845,7 @@ function startGame(p1Id, p2Id) {
         p1Name: s1?.user?.username || `訪客-${p1Id.substring(0, 6)}`,
         p2Name: s2?.user?.username || `訪客-${p2Id.substring(0, 6)}`,
         choices: { p1: null, p2: null },
-        gameState: {
-            p1: { king: {x:4, y:8}, assault: {x:3, y:8}, defense: {x:5, y:8} },
-            p2: { king: {x:4, y:0}, assault: {x:3, y:0}, defense: {x:5, y:0} }
-        },
+        gameState: createInitialState(s1?.selectedPieces, s2?.selectedPieces),
         spectators: [],
         roundsCount: 0,
         battleLogs: [],
@@ -800,11 +900,11 @@ function resolveGameLogic(room) {
     let p2InnerMoved = false;
 
     if (act1 && act1.type === 'INNER') {
-        executeInnerMove(state.p1, act1.payload, logs, "藍方");
+        executeInnerMove(state.p1, act1.payload, logs, "藍方", 1);
         p1InnerMoved = true;
     }
     if (act2 && act2.type === 'INNER') {
-        executeInnerMove(state.p2, act2.payload, logs, "紅方");
+        executeInnerMove(state.p2, act2.payload, logs, "紅方", 2);
         p2InnerMoved = true;
     }
 
@@ -826,40 +926,104 @@ function resolveGameLogic(room) {
         }
     }
 
-    let p1ActionStr = (act1 && act1.type) ? 'INNER' : act1;
-    let p2ActionStr = (act2 && act2.type) ? 'INNER' : act2;
+    // 刺客近身刺殺判定 (變陣後即時觸發，優先權最高)
+    let p1AssassinWins = false;
+    let p2AssassinWins = false;
+
+    const checkAssassinSlash = (playerState, enemyKing) => {
+        const checkPiece = (p) => {
+            if (p && p.type === 'assassin') {
+                const dist = Math.max(Math.abs(p.x - enemyKing.x), Math.abs(p.y - enemyKing.y));
+                if (dist <= 1) return true;
+            }
+            return false;
+        };
+        return checkPiece(playerState.piece1) || checkPiece(playerState.piece2);
+    };
+
+    p1AssassinWins = checkAssassinSlash(state.p1, state.p2.king);
+    p2AssassinWins = checkAssassinSlash(state.p2, state.p1.king);
+
+    if (p1AssassinWins && p2AssassinWins) {
+        logs.push("⚔️ 雙方影曜刺客同時完成近身刺殺！平手！");
+        gameOver = true;
+        winnerKey = 'draw';
+        endReason = "雙方刺客同時近身刺殺";
+    } else if (p1AssassinWins) {
+        logs.push("🗡️ 藍方影曜刺客身手敏捷，成功近身刺殺紅方國王！藍方獲勝！");
+        gameOver = true;
+        winnerKey = 'p1';
+        endReason = "藍方影曜刺客近身刺殺成功";
+    } else if (p2AssassinWins) {
+        logs.push("🗡️ 紅方影曜刺客身手敏捷，成功近身刺殺藍方國王！紅方獲勝！");
+        gameOver = true;
+        winnerKey = 'p2';
+        endReason = "紅方影曜刺客近身刺殺成功";
+    }
 
     let p1Hit = false, p2Hit = false;
-    if (p1ActionStr === 'CHARGE') {
-        let dx = state.p1.assault.x - state.p1.king.x;
-        let dy = state.p1.assault.y - state.p1.king.y;
-        p1Hit = checkChargeHit(state.p1.assault, dx, dy, state.p2.king, state.p2.defense);
-        logs.push(p1Hit ? "藍方突擊兵精準斬首！" : "藍方突擊兵衝鋒，但被阻擋或未命中。");
-    }
-    if (p2ActionStr === 'CHARGE') {
-        let dx = state.p2.assault.x - state.p2.king.x;
-        let dy = state.p2.assault.y - state.p2.king.y;
-        p2Hit = checkChargeHit(state.p2.assault, dx, dy, state.p1.king, state.p1.defense);
-        logs.push(p2Hit ? "紅方突擊兵精準斬首！" : "紅方突擊兵衝鋒，但被阻擋或未命中。");
-    }
+    if (!gameOver) {
+        // Phase 2 (衝鋒 / 干擾)
+        if (act1 && typeof act1 === 'string') {
+            if (act1.startsWith('CHARGE_') || act1 === 'CHARGE') {
+                let pieceKey = act1 === 'CHARGE' ? 'piece1' : act1.split('_')[1];
+                const attacker = state.p1[pieceKey];
+                if (attacker && attacker.type === 'assault') {
+                    let dx = attacker.x - state.p1.king.x;
+                    let dy = attacker.y - state.p1.king.y;
+                    p1Hit = checkChargeHit(attacker, dx, dy, state.p2.king, state.p2);
+                    logs.push(p1Hit ? "🔱 藍方突擊兵衝鋒，精準斬首！" : "🔱 藍方突擊兵衝鋒，但被阻擋或未命中。");
+                }
+            } else if (act1.startsWith('DISRUPT_')) {
+                let pieceKey = act1.split('_')[1];
+                const attacker = state.p1[pieceKey];
+                if (attacker && attacker.type === 'disrupter') {
+                    let dx = attacker.x - state.p1.king.x;
+                    let dy = attacker.y - state.p1.king.y;
+                    executeDisrupt(attacker, dx, dy, state.p1, state.p2, false, logs, "藍方", "紅方");
+                }
+            }
+        }
 
-    if (p1Hit && p2Hit) { 
-        logs.push("雙方王同時被刺殺，平手！"); 
-        gameOver = true; 
-        winnerKey = 'draw';
-        endReason = "雙方刺客同時得手";
-    }
-    else if (p1Hit) { 
-        logs.push("藍方獲勝！"); 
-        gameOver = true; 
-        winnerKey = 'p1';
-        endReason = "藍方突擊兵精準斬首！";
-    }
-    else if (p2Hit) { 
-        logs.push("紅方獲勝！"); 
-        gameOver = true; 
-        winnerKey = 'p2';
-        endReason = "紅方突擊兵精準斬首！";
+        if (act2 && typeof act2 === 'string') {
+            if (act2.startsWith('CHARGE_') || act2 === 'CHARGE') {
+                let pieceKey = act2 === 'CHARGE' ? 'piece1' : act2.split('_')[1];
+                const attacker = state.p2[pieceKey];
+                if (attacker && attacker.type === 'assault') {
+                    let dx = attacker.x - state.p2.king.x;
+                    let dy = attacker.y - state.p2.king.y;
+                    p2Hit = checkChargeHit(attacker, dx, dy, state.p1.king, state.p1);
+                    logs.push(p2Hit ? "🔱 紅方突擊兵衝鋒，精準斬首！" : "🔱 紅方突擊兵衝鋒，但被阻擋或未命中。");
+                }
+            } else if (act2.startsWith('DISRUPT_')) {
+                let pieceKey = act2.split('_')[1];
+                const attacker = state.p2[pieceKey];
+                if (attacker && attacker.type === 'disrupter') {
+                    let dx = attacker.x - state.p2.king.x;
+                    let dy = attacker.y - state.p2.king.y;
+                    executeDisrupt(attacker, dx, dy, state.p1, state.p2, true, logs, "紅方", "藍方");
+                }
+            }
+        }
+
+        if (p1Hit && p2Hit) { 
+            logs.push("雙方王同時被刺殺，平手！"); 
+            gameOver = true; 
+            winnerKey = 'draw';
+            endReason = "雙方突擊兵同時得手";
+        }
+        else if (p1Hit) { 
+            logs.push("藍方獲勝！"); 
+            gameOver = true; 
+            winnerKey = 'p1';
+            endReason = "藍方突擊兵精準斬首！";
+        }
+        else if (p2Hit) { 
+            logs.push("紅方獲勝！"); 
+            gameOver = true; 
+            winnerKey = 'p2';
+            endReason = "紅方突擊兵精準斬首！";
+        }
     }
 
     if (!gameOver) {
@@ -869,6 +1033,9 @@ function resolveGameLogic(room) {
         
         let p1Moved = false;
         let p2Moved = false;
+
+        let p1ActionStr = (act1 && act1.type) ? 'INNER' : act1;
+        let p2ActionStr = (act2 && act2.type) ? 'INNER' : act2;
 
         if (p1ActionStr && p1ActionStr.startsWith('MOVE_')) {
             executeMove(state.p1, p1ActionStr, 1);
@@ -920,12 +1087,39 @@ function resolveGameLogic(room) {
     return { gameState: state, log: logs.join('\n'), gameOver, winnerKey, endReason };
 }
 
+function getOccupiedGrids(playerState) {
+    const grids = [];
+    if (playerState.king) {
+        grids.push({ x: playerState.king.x, y: playerState.king.y });
+    }
+    if (playerState.piece1) {
+        grids.push({ x: playerState.piece1.x, y: playerState.piece1.y });
+        if (playerState.piece1.type === 'bastion') {
+            grids.push({ x: playerState.piece1.extraX, y: playerState.piece1.extraY });
+        }
+    }
+    if (playerState.piece2) {
+        grids.push({ x: playerState.piece2.x, y: playerState.piece2.y });
+        if (playerState.piece2.type === 'bastion') {
+            grids.push({ x: playerState.piece2.extraX, y: playerState.piece2.extraY });
+        }
+    }
+    // 相容舊版 logs 規格
+    if (playerState.assault) {
+        grids.push({ x: playerState.assault.x, y: playerState.assault.y });
+    }
+    if (playerState.defense) {
+        grids.push({ x: playerState.defense.x, y: playerState.defense.y });
+    }
+    return grids;
+}
+
 function hasCollision(playerA, playerB) {
-    const piecesA = [playerA.king, playerA.assault, playerA.defense];
-    const piecesB = [playerB.king, playerB.assault, playerB.defense];
-    for (const pA of piecesA) {
-        for (const pB of piecesB) {
-            if (pA.x === pB.x && pA.y === pB.y) {
+    const gridsA = getOccupiedGrids(playerA);
+    const gridsB = getOccupiedGrids(playerB);
+    for (const gA of gridsA) {
+        for (const gB of gridsB) {
+            if (gA.x === gB.x && gA.y === gB.y) {
                 return true;
             }
         }
@@ -933,40 +1127,58 @@ function hasCollision(playerA, playerB) {
     return false;
 }
 
-function executeInnerMove(playerState, payload, logs, teamName) {
+function executeInnerMove(playerState, payload, logs, teamName, playerNum) {
     const { piece, targetOffset } = payload;
-    let targetX = playerState.king.x + targetOffset.x;
-    let targetY = playerState.king.y + targetOffset.y;
+    let pieceKey = piece;
+    if (piece === 'assault') pieceKey = 'piece1';
+    if (piece === 'defense') pieceKey = 'piece2';
+
+    const p = playerState[pieceKey];
+    if (!p) return;
+
+    const maxDist = p.type === 'assassin' ? 2 : 1;
+    const dx = Math.round(targetOffset.x);
+    const dy = Math.round(targetOffset.y);
+    if (Math.abs(dx) > maxDist || Math.abs(dy) > maxDist) return;
+    if (dx === 0 && dy === 0) return;
+
+    let targetX = playerState.king.x + dx;
+    let targetY = playerState.king.y + dy;
     if (targetX < 0 || targetX > 8 || targetY < 0 || targetY > 8) return;
 
-    if (piece === 'assault') {
-        if (targetX === playerState.defense.x && targetY === playerState.defense.y) {
-            const tempX = playerState.assault.x;
-            const tempY = playerState.assault.y;
-            playerState.assault.x = playerState.defense.x;
-            playerState.assault.y = playerState.defense.y;
-            playerState.defense.x = tempX;
-            playerState.defense.y = tempY;
-            logs.push(`${teamName}：突擊兵與防禦兵互換。`);
-        } else if (!(targetX === playerState.king.x && targetY === playerState.king.y)) {
-            playerState.assault.x = targetX;
-            playerState.assault.y = targetY;
-            logs.push(`${teamName}：突擊兵位移變陣。`);
+    const otherPieceKey = pieceKey === 'piece1' ? 'piece2' : 'piece1';
+    const otherP = playerState[otherPieceKey];
+
+    let isSwap = false;
+    if (otherP) {
+        if (otherP.x === targetX && otherP.y === targetY) {
+            isSwap = true;
+        } else if (otherP.type === 'bastion' && otherP.extraX === targetX && otherP.extraY === targetY) {
+            isSwap = true;
         }
-    } else if (piece === 'defense') {
-        if (targetX === playerState.assault.x && targetY === playerState.assault.y) {
-            const tempX = playerState.assault.x;
-            const tempY = playerState.assault.y;
-            playerState.assault.x = playerState.defense.x;
-            playerState.assault.y = playerState.defense.y;
-            playerState.defense.x = tempX;
-            playerState.defense.y = tempY;
-            logs.push(`${teamName}：防禦兵與突擊兵互換。`);
-        } else if (!(targetX === playerState.king.x && targetY === playerState.king.y)) {
-            playerState.defense.x = targetX;
-            playerState.defense.y = targetY;
-            logs.push(`${teamName}：防禦兵位移變陣。`);
+    }
+
+    if (isSwap) {
+        if (p.type === 'bastion' || (otherP && otherP.type === 'bastion')) {
+            logs.push(`${teamName}：鋼鐵堡壘因體積巨大，無法與其他部隊執行互換變陣。`);
+            return;
         }
+        const tempX = p.x;
+        const tempY = p.y;
+        p.x = otherP.x;
+        p.y = otherP.y;
+        otherP.x = tempX;
+        otherP.y = tempY;
+        logs.push(`${teamName}：${getChineseName(p.type)}與${getChineseName(otherP.type)}互換變陣。`);
+    } else {
+        p.x = targetX;
+        p.y = targetY;
+        if (p.type === 'bastion') {
+            const extraOffset = getBastionExtraOffset(dx, dy, playerNum);
+            p.extraX = playerState.king.x + extraOffset.x;
+            p.extraY = playerState.king.y + extraOffset.y;
+        }
+        logs.push(`${teamName}：${getChineseName(p.type)}位移變陣。`);
     }
 }
 
@@ -981,19 +1193,29 @@ function executeMove(playerState, action, playerNum) {
     if (action.includes('LEFT')) dx = leftDx;
     if (action.includes('RIGHT')) dx = rightDx;
     
-    const nK = { x: playerState.king.x + dx, y: playerState.king.y + dy };
-    const nA = { x: playerState.assault.x + dx, y: playerState.assault.y + dy };
-    const nD = { x: playerState.defense.x + dx, y: playerState.defense.y + dy };
-    const isOut = (p) => p.x < 0 || p.x > 8 || p.y < 0 || p.y > 8;
+    const nextKing = playerState.king ? { ...playerState.king, x: playerState.king.x + dx, y: playerState.king.y + dy } : null;
+    const nextPiece1 = playerState.piece1 ? { ...playerState.piece1, x: playerState.piece1.x + dx, y: playerState.piece1.y + dy } : null;
+    const nextPiece2 = playerState.piece2 ? { ...playerState.piece2, x: playerState.piece2.x + dx, y: playerState.piece2.y + dy } : null;
     
-    if (!isOut(nK) && !isOut(nA) && !isOut(nD)) {
-        playerState.king = nK; 
-        playerState.assault = nA; 
-        playerState.defense.x = nD.x; 
-        playerState.defense.y = nD.y;
+    if (nextPiece1 && nextPiece1.type === 'bastion') {
+        nextPiece1.extraX = playerState.piece1.extraX + dx;
+        nextPiece1.extraY = playerState.piece1.extraY + dy;
+    }
+    if (nextPiece2 && nextPiece2.type === 'bastion') {
+        nextPiece2.extraX = playerState.piece2.extraX + dx;
+        nextPiece2.extraY = playerState.piece2.extraY + dy;
+    }
+
+    const isOut = (p) => p && (p.x < 0 || p.x > 8 || p.y < 0 || p.y > 8);
+    const isBastionOut = (p) => p && p.type === 'bastion' && (p.extraX < 0 || p.extraX > 8 || p.extraY < 0 || p.extraY > 8);
+
+    if (!isOut(nextKing) && !isOut(nextPiece1) && !isOut(nextPiece2) && !isBastionOut(nextPiece1) && !isBastionOut(nextPiece2)) {
+        playerState.king = nextKing;
+        if (playerState.piece1) playerState.piece1 = nextPiece1;
+        if (playerState.piece2) playerState.piece2 = nextPiece2;
     }
 }
-
+    
 function checkChargeHit(attacker, dx, dy, tKing, tDefense) {
     if (dx === 0 && dy === 0) return false;
     let stepX = dx === 0 ? 0 : dx / Math.abs(dx);

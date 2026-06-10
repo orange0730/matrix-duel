@@ -1,4 +1,23 @@
 /* 追加與修正至 style.css */
+.version-badge {
+    font-size: 0.8rem;
+    font-weight: normal;
+    background: linear-gradient(135deg, #f43f5e, #ec4899);
+    color: #ffffff;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    vertical-align: middle;
+    margin-left: 8px;
+    box-shadow: 0 2px 4px rgba(236, 72, 153, 0.3);
+    text-transform: none;
+}
+.lobby-footer {
+    margin-top: 25px;
+    font-size: 0.75rem;
+    color: #4b5563;
+    text-align: center;
+    letter-spacing: 1px;
+}
 body {
     background-color: #0b0b10; color: #e2e8f0;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -788,4 +807,107 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     font-size: 0.85rem;
     color: #cbd5e1;
     margin: 5px 0;
+}
+
+/* 部隊選擇面板 */
+.character-select-container {
+    background: rgba(19, 19, 34, 0.95);
+    border: 1px solid #22223b;
+    border-radius: 12px;
+    padding: 15px 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5), inset 0 0 10px rgba(99, 102, 241, 0.05);
+    text-align: left;
+}
+.character-select-container h3 {
+    margin: 0 0 12px 0;
+    font-size: 0.95rem;
+    color: #fbbf24;
+    text-shadow: 0 0 8px rgba(251, 191, 36, 0.3);
+}
+.character-select-container .selectors {
+    display: flex;
+    gap: 15px;
+}
+.selector-group {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.selector-group label {
+    font-size: 0.8rem;
+    color: #94a3b8;
+}
+.selector-group select {
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid #22223b;
+    background: #080811;
+    color: white;
+    font-size: 0.9rem;
+    font-family: inherit;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.2s;
+    width: 100%;
+    box-sizing: border-box;
+}
+.selector-group select:focus {
+    border-color: #4338ca;
+}
+.warning-msg {
+    font-size: 0.8rem;
+    margin: 8px 0 0 0;
+    color: #ef4444;
+}
+
+/* 更新日誌 */
+.changelog-board {
+    margin-top: 20px;
+    background: #07070c;
+    padding: 15px;
+    border-radius: 8px;
+    border: 1px solid #22223b;
+    text-align: left;
+}
+.changelog-board h3 {
+    margin: 0 0 12px 0;
+    font-size: 0.85rem;
+    color: #94a3b8;
+}
+.changelog-list {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    max-height: 200px;
+    overflow-y: auto;
+}
+.changelog-item {
+    border-bottom: 1px solid #131322;
+    padding-bottom: 10px;
+}
+.changelog-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+.changelog-version {
+    font-weight: bold;
+    color: #a78bfa;
+    font-size: 0.8rem;
+    margin-right: 8px;
+}
+.changelog-date {
+    font-size: 0.7rem;
+    color: #4b5563;
+}
+.changelog-item ul {
+    margin: 5px 0 0 0;
+    padding-left: 15px;
+}
+.changelog-item li {
+    font-size: 0.75rem;
+    color: #94a3b8;
+    margin-bottom: 4px;
+    line-height: 1.4;
 }

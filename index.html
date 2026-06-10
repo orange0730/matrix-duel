@@ -16,7 +16,7 @@
     </div>
 
     <div class="game-container">
-        <h1>MATRIX DUEL</h1>
+        <h1>MATRIX DUEL <span class="version-badge">v1.01</span></h1>
         
         <div id="lobby" class="panel">
             <h2>連線大廳</h2>
@@ -55,8 +55,35 @@
                 </div>
             </div>
 
-            <button onclick="startMatchmaking(null)" class="primary-btn">尋找線上對手</button>
-            <button onclick="startAIGame()" class="ai-btn" style="background: linear-gradient(135deg, #4f46e5, #06b6d4); width: 100%; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(6, 182, 212, 0.2);">與電腦 AI 對戰 (單人練習)</button>
+            <div class="character-select-container">
+                <h3>🛡️ 選擇您的部隊陣容 (不可重複)</h3>
+                <div class="selectors">
+                    <div class="selector-group">
+                        <label for="piece1-select">第一部隊：</label>
+                        <select id="piece1-select" onchange="onPieceSelectChange()">
+                            <option value="assault" selected>突擊兵 (Assault)</option>
+                            <option value="defense">防禦兵 (Defense)</option>
+                            <option value="assassin">影曜刺客 (Assassin)</option>
+                            <option value="bastion">鋼鐵堡壘 (Bastion)</option>
+                            <option value="disrupter">時空干擾者 (Disrupter)</option>
+                        </select>
+                    </div>
+                    <div class="selector-group">
+                        <label for="piece2-select">第二部隊：</label>
+                        <select id="piece2-select" onchange="onPieceSelectChange()">
+                            <option value="assault">突擊兵 (Assault)</option>
+                            <option value="defense" selected>防禦兵 (Defense)</option>
+                            <option value="assassin">影曜刺客 (Assassin)</option>
+                            <option value="bastion">鋼鐵堡壘 (Bastion)</option>
+                            <option value="disrupter">時空干擾者 (Disrupter)</option>
+                        </select>
+                    </div>
+                </div>
+                <p id="selection-warning" class="warning-msg" style="display: none; color: #ff4d4f; font-weight: bold; margin-top: 8px;"></p>
+            </div>
+
+            <button onclick="startMatchmaking(null)" class="primary-btn" id="find-match-btn">尋找線上對手</button>
+            <button onclick="startAIGame()" class="ai-btn" id="start-ai-btn" style="background: linear-gradient(135deg, #4f46e5, #06b6d4); width: 100%; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(6, 182, 212, 0.2);">與電腦 AI 對戰 (單人練習)</button>
             
             <div class="queue-board">
                 <h3>⏳ 等待中玩家 (點擊直接對決)</h3>
@@ -92,6 +119,35 @@
                 <div id="history-list" class="history-list">
                     <div class="history-empty">目前沒有歷史紀錄</div>
                 </div>
+            </div>
+
+            <div class="changelog-board">
+                <h3>📢 歷次更新改動 (Changelog)</h3>
+                <div class="changelog-list">
+                    <div class="changelog-item">
+                        <span class="changelog-version">v1.01 (當前版本)</span>
+                        <span class="changelog-date">2026-06-10</span>
+                        <ul>
+                            <li><strong>全新兵種登場</strong>：新增「影曜刺客 (Assassin)」、「鋼鐵堡壘 (Bastion)」、「時空干擾者 (Disrupter)」。</li>
+                            <li><strong>陣容挑選系統</strong>：遊戲開始前新增雙兵種自由選擇面板，防禦與進攻打法自由搭配（不可選擇重複兵種）。</li>
+                            <li><strong>規則說明改版</strong>：全面更新遊戲規則，新增各兵種詳細優先權與克制說明。</li>
+                            <li><strong>平衡調整</strong>：防禦兵及鋼鐵堡壘遭受任何突擊不再被消滅。</li>
+                        </ul>
+                    </div>
+                    <div class="changelog-item">
+                        <span class="changelog-version">v1.00</span>
+                        <span class="changelog-date">2026-06-08</span>
+                        <ul>
+                            <li><strong>陣列對決 (Matrix Duel) 正式發布</strong>：核心 3x3 方陣玩法、突擊/防禦經典兵種、線上隨機匹配與好友房聯機功能上線。</li>
+                            <li><strong>登入狀態保持</strong>：解決重新整理網頁或閒置自動登出的問題，確保長效登入。</li>
+                            <li><strong>移動與碰撞優化</strong>：國王大移動支援 8 方向移動，並新增棋子防重疊與邊界碰撞判定。</li>
+                            <li><strong>排行榜簡化</strong>：排行榜移除頭像顯示，優化介面與載入效能。</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            <div class="lobby-footer">
+                陣列對決 (Matrix Duel) 公測版
             </div>
         </div>
 
@@ -151,18 +207,28 @@
                 </div>
                 
                 <div class="rules-section">
-                    <h3>🛡️ 兵種能力</h3>
+                    <h3>🛡️ 兵種能力 (5種選2種，不可重複)</h3>
                     <ul>
-                        <li><strong>國王 (King - 皇冠 👑)</strong>：
-                             <br>• <strong>方陣核心</strong>：另外兩個兵卒（突擊、防禦）必須永遠待在國王周圍的 3x3 範圍內。
-                             <br>• <strong>無碰撞/重疊限制</strong>：雙方任何棋子均不可重疊。若移動會導致棋子碰撞，該移動會被阻擋並退回原位。
+                        <li><strong>國王 (King - 👑)</strong>：
+                             <br>• <strong>方陣核心</strong>：其他兩名部隊成員必須永遠待在國王周圍的 3x3 範圍內。
+                             <br>• <strong>移動限制</strong>：不可重疊於其他棋子。若位移碰撞，該次移動會被退回。
                         </li>
-                        <li><strong>突擊兵 (Assault - 長矛 🔱)</strong>：
-                            <br>• <strong>直線衝鋒</strong>：朝著「國王 ➔ 突擊兵」的射線方向發動整條直線刺殺。
-                            <br>• <strong>遠程斬首</strong>：若刺中敵方國王即可獲得勝利！衝鋒後會自動回歸方陣。
+                        <li><strong>突擊兵 (Assault - 🔱)</strong>：
+                            <br>• <strong>直線衝鋒</strong>：沿「國王 ➔ 突擊兵」的射線方向發動整條直線刺殺。命中敵方國王即勝利，衝鋒後自動歸隊。
                         </li>
-                        <li><strong>防禦兵 (Defense - 盾牌 🛡️)</strong>：
-                            <br>• <strong>鐵壁守護</strong>：只要擋在敵方突擊兵的衝鋒路徑上，即可完美阻擋該次刺殺，守護國王。
+                        <li><strong>防禦兵 (Defense - 🛡️)</strong>：
+                            <br>• <strong>鐵壁守護</strong>：若擋在敵方衝鋒（突擊或干擾）路徑上，可完美阻擋該次效果。<strong>在此版本中，防禦兵具有神聖護甲，遭受任何突擊均不會被消滅。</strong>
+                        </li>
+                        <li><strong>影曜刺客 (Assassin - 🗡️)</strong>：
+                            <br>• <strong>超凡變陣</strong>：無法進行衝鋒，但變陣範圍擴大至國王周圍的 5x5 範圍。
+                             <br>• <strong>近身刺殺</strong>：變陣階段結束時，若刺客位於敵方國王周圍的相鄰一格（含斜對角共 8 格），則立刻擊殺敵王獲勝！優先權高於衝鋒和大移動。
+                        </li>
+                        <li><strong>鋼鐵堡壘 (Bastion - 🧱)</strong>：
+                            <br>• <strong>雙格重裝</strong>：體型巨大，同時佔據變陣範圍內相鄰的兩個格子，兩格皆可阻擋衝鋒。<strong>同防禦兵，遭受任何突擊均不會被消滅。</strong>
+                            <br>• <strong>笨重限制</strong>：無法與己方部隊執行「互換變陣」。若任何一格大移動移出 9x9 棋盤邊界或發生碰撞，移動會被阻擋。
+                        </li>
+                        <li><strong>時空干擾者 (Disrupter - 🌀)</strong>：
+                            <br>• <strong>時空放逐</strong>：朝「國王 ➔ 干擾者」射線發射時空干擾波。命中敵方任何棋子時，將其隨機傳送至敵王周圍 3x3 的空格（被防禦兵或堡壘擋住則無效）。若命中敵王，敵王會在其 3x3 內隨機位移 1 格。不具擊殺能力，但能徹底打亂對方防線。
                         </li>
                     </ul>
                 </div>
@@ -171,16 +237,17 @@
                     <h3>⏱️ 回合結算與優先權</h3>
                     <p>每回合雙方有 30 秒思考並<strong>同時提交指令</strong>，結算時依以下順序執行：</p>
                     <ol>
-                        <li><strong>❶ 變陣 (優先權最高)</strong>：點擊自己的「突擊兵」或「防禦兵」，在國王周圍 3x3 空格移動或互換位置。可以用來調整防禦方向或躲避刺殺。</li>
-                        <li><strong>❷ 衝鋒 (優先權中)</strong>：點擊「突擊兵衝鋒」按鈕，突擊兵出擊。若沒被敵方防禦兵阻擋且命中敵王，則直接獲勝。</li>
-                        <li><strong>❸ 大移動 (優先權最低)</strong>：點擊自己的「國王」，帶領整個 3x3 方陣整體朝八個方位（前後左右、對角線斜向）移動一格。</li>
+                        <li><strong>❶ 變陣 (優先權最高)</strong>：點擊部隊棋子，在國王周圍指定空格移動。<strong>影曜刺客</strong>變陣半徑為 2 格（5x5範圍）。<strong>鋼鐵堡壘</strong>因為體積巨大，無法與其他部隊執行互換位置變陣。</li>
+                        <li><strong>刺殺判定 (變陣後即時觸發)</strong>：變陣結束後，若<strong>影曜刺客</strong>位於敵方國王周圍的相鄰一格（含斜對角共 8 格），會直接執行近身刺殺，我方立刻獲勝（此時 Phase 2 衝鋒與 Phase 3 大移動將不再執行）。</li>
+                        <li><strong>❷ 衝鋒/干擾 (優先權中)</strong>：點擊「衝鋒」或「干擾」按鈕。突擊兵衝鋒若命中敵王即可獲勝；時空干擾者命中則傳送敵方棋子。防禦兵與鋼鐵堡壘能完美阻擋此線路上的所有效果。</li>
+                        <li><strong>❸ 大移動 (優先權最低)</strong>：點擊自己的「國王」，帶領整個方陣整體朝八個方位移動一格。若鋼鐵堡壘的任一格移出棋盤邊界或發生碰撞，移動會被阻擋。</li>
                     </ol>
                 </div>
 
                 <div class="rules-section">
                     <h3>🏆 勝利條件</h3>
                     <p>符合以下任一條件即獲勝：<br>
-                    1. 突擊兵成功刺殺敵方國王。<br>
+                    1. 突擊兵成功刺殺敵方國王或影曜刺客成功近身刺殺。<br>
                     2. 敵方超時未行動 (30秒) 或主動投降。</p>
                 </div>
             </div>
