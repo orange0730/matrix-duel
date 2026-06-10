@@ -406,8 +406,8 @@ io.on('connection', (socket) => {
             p2Name: '電腦 AI (單人練習)',
             choices: { p1: null, p2: null },
             gameState: {
-                p1: { king: {x:4, y:8}, assault: {x:3, y:8}, defense: {x:5, y:8} },
-                p2: { king: {x:4, y:0}, assault: {x:3, y:0}, defense: {x:5, y:0} }
+                p1: { king: {x:4, y:8}, assault: {x:3, y:8}, defense: {x:5, y:8, hp:3} },
+                p2: { king: {x:4, y:0}, assault: {x:3, y:0}, defense: {x:5, y:0, hp:3} }
             },
             spectators: [],
             roundsCount: 0,
@@ -483,8 +483,8 @@ io.on('connection', (socket) => {
             p2Name: null,
             choices: { p1: null, p2: null },
             gameState: {
-                p1: { king: {x:4, y:8}, assault: {x:3, y:8}, defense: {x:5, y:8} },
-                p2: { king: {x:4, y:0}, assault: {x:3, y:0}, defense: {x:5, y:0} }
+                p1: { king: {x:4, y:8}, assault: {x:3, y:8}, defense: {x:5, y:8, hp:3} },
+                p2: { king: {x:4, y:0}, assault: {x:3, y:0}, defense: {x:5, y:0, hp:3} }
             },
             spectators: [],
             roundsCount: 0,
@@ -743,8 +743,8 @@ function startGame(p1Id, p2Id) {
         p2Name: s2?.user?.username || `訪客-${p2Id.substring(0, 6)}`,
         choices: { p1: null, p2: null },
         gameState: {
-            p1: { king: {x:4, y:8}, assault: {x:3, y:8}, defense: {x:5, y:8} },
-            p2: { king: {x:4, y:0}, assault: {x:3, y:0}, defense: {x:5, y:0} }
+            p1: { king: {x:4, y:8}, assault: {x:3, y:8}, defense: {x:5, y:8, hp:3} },
+            p2: { king: {x:4, y:0}, assault: {x:3, y:0}, defense: {x:5, y:0, hp:3} }
         },
         spectators: [],
         roundsCount: 0,
@@ -833,14 +833,40 @@ function resolveGameLogic(room) {
     if (p1ActionStr === 'CHARGE') {
         let dx = state.p1.assault.x - state.p1.king.x;
         let dy = state.p1.assault.y - state.p1.king.y;
-        p1Hit = checkChargeHit(state.p1.assault, dx, dy, state.p2.king, state.p2.defense);
-        logs.push(p1Hit ? "藍方突擊兵精準斬首！" : "藍方突擊兵衝鋒，但被阻擋或未命中。");
+        let result = evaluateCharge(state.p1.assault, dx, dy, state.p2.king, state.p2.defense);
+        p1Hit = result.hit;
+        if (result.blocked) {
+            state.p2.defense.hp -= 1;
+            logs.push(`藍方突擊兵衝鋒，但被紅方防禦兵擋下！紅方護盾受損（剩餘生命：${state.p2.defense.hp}/3）`);
+            if (state.p2.defense.hp <= 0) {
+                state.p2.defense.x = -1;
+                state.p2.defense.y = -1;
+                logs.push("💥 紅方防禦兵因承受過多突擊而死亡並消失了！");
+            }
+        } else if (p1Hit) {
+            logs.push("藍方突擊兵精準斬首！");
+        } else {
+            logs.push("藍方突擊兵衝鋒，但未命中。");
+        }
     }
     if (p2ActionStr === 'CHARGE') {
         let dx = state.p2.assault.x - state.p2.king.x;
         let dy = state.p2.assault.y - state.p2.king.y;
-        p2Hit = checkChargeHit(state.p2.assault, dx, dy, state.p1.king, state.p1.defense);
-        logs.push(p2Hit ? "紅方突擊兵精準斬首！" : "紅方突擊兵衝鋒，但被阻擋或未命中。");
+        let result = evaluateCharge(state.p2.assault, dx, dy, state.p1.king, state.p1.defense);
+        p2Hit = result.hit;
+        if (result.blocked) {
+            state.p1.defense.hp -= 1;
+            logs.push(`紅方突擊兵衝鋒，但被藍方防禦兵擋下！藍方護盾受損（剩餘生命：${state.p1.defense.hp}/3）`);
+            if (state.p1.defense.hp <= 0) {
+                state.p1.defense.x = -1;
+                state.p1.defense.y = -1;
+                logs.push("💥 藍方防禦兵因承受過多突擊而死亡並消失了！");
+            }
+        } else if (p2Hit) {
+            logs.push("紅方突擊兵精準斬首！");
+        } else {
+            logs.push("紅方突擊兵衝鋒，但未命中。");
+        }
     }
 
     if (p1Hit && p2Hit) { 
@@ -921,8 +947,10 @@ function resolveGameLogic(room) {
 }
 
 function hasCollision(playerA, playerB) {
-    const piecesA = [playerA.king, playerA.assault, playerA.defense];
-    const piecesB = [playerB.king, playerB.assault, playerB.defense];
+    const piecesA = [playerA.king, playerA.assault];
+    if (playerA.defense && playerA.defense.hp > 0) piecesA.push(playerA.defense);
+    const piecesB = [playerB.king, playerB.assault];
+    if (playerB.defense && playerB.defense.hp > 0) piecesB.push(playerB.defense);
     for (const pA of piecesA) {
         for (const pB of piecesB) {
             if (pA.x === pB.x && pA.y === pB.y) {
@@ -935,24 +963,38 @@ function hasCollision(playerA, playerB) {
 
 function executeInnerMove(playerState, payload, logs, teamName) {
     const { piece, targetOffset } = payload;
+    if (piece === 'defense' && (!playerState.defense || playerState.defense.hp <= 0)) return;
+    
     let targetX = playerState.king.x + targetOffset.x;
     let targetY = playerState.king.y + targetOffset.y;
     if (targetX < 0 || targetX > 8 || targetY < 0 || targetY > 8) return;
 
     if (piece === 'assault') {
-        if (targetX === playerState.defense.x && targetY === playerState.defense.y) {
-            [playerState.assault, playerState.defense] = [playerState.defense, playerState.assault];
+        if (playerState.defense && playerState.defense.hp > 0 && targetX === playerState.defense.x && targetY === playerState.defense.y) {
+            const tempX = playerState.assault.x;
+            const tempY = playerState.assault.y;
+            playerState.assault.x = playerState.defense.x;
+            playerState.assault.y = playerState.defense.y;
+            playerState.defense.x = tempX;
+            playerState.defense.y = tempY;
             logs.push(`${teamName}：突擊兵與防禦兵互換。`);
         } else if (!(targetX === playerState.king.x && targetY === playerState.king.y)) {
-            playerState.assault = { x: targetX, y: targetY };
+            playerState.assault.x = targetX;
+            playerState.assault.y = targetY;
             logs.push(`${teamName}：突擊兵位移變陣。`);
         }
     } else if (piece === 'defense') {
         if (targetX === playerState.assault.x && targetY === playerState.assault.y) {
-            [playerState.assault, playerState.defense] = [playerState.defense, playerState.assault];
+            const tempX = playerState.assault.x;
+            const tempY = playerState.assault.y;
+            playerState.assault.x = playerState.defense.x;
+            playerState.assault.y = playerState.defense.y;
+            playerState.defense.x = tempX;
+            playerState.defense.y = tempY;
             logs.push(`${teamName}：防禦兵與突擊兵互換。`);
         } else if (!(targetX === playerState.king.x && targetY === playerState.king.y)) {
-            playerState.defense = { x: targetX, y: targetY };
+            playerState.defense.x = targetX;
+            playerState.defense.y = targetY;
             logs.push(`${teamName}：防禦兵位移變陣。`);
         }
     }
@@ -968,26 +1010,48 @@ function executeMove(playerState, action, playerNum) {
     if (action.includes('DOWN')) dy = downDy;
     if (action.includes('LEFT')) dx = leftDx;
     if (action.includes('RIGHT')) dx = rightDx;
+    
     const nK = { x: playerState.king.x + dx, y: playerState.king.y + dy };
     const nA = { x: playerState.assault.x + dx, y: playerState.assault.y + dy };
-    const nD = { x: playerState.defense.x + dx, y: playerState.defense.y + dy };
     const isOut = (p) => p.x < 0 || p.x > 8 || p.y < 0 || p.y > 8;
-    if (!isOut(nK) && !isOut(nA) && !isOut(nD)) {
-        playerState.king = nK; playerState.assault = nA; playerState.defense = nD;
+    
+    const defenseAlive = playerState.defense && playerState.defense.hp > 0;
+    if (defenseAlive) {
+        const nD = { x: playerState.defense.x + dx, y: playerState.defense.y + dy };
+        if (!isOut(nK) && !isOut(nA) && !isOut(nD)) {
+            playerState.king = nK; 
+            playerState.assault = nA; 
+            playerState.defense.x = nD.x; 
+            playerState.defense.y = nD.y;
+        }
+    } else {
+        if (!isOut(nK) && !isOut(nA)) {
+            playerState.king = nK; 
+            playerState.assault = nA;
+        }
     }
 }
 
-function checkChargeHit(attacker, dx, dy, tKing, tDefense) {
-    if (dx === 0 && dy === 0) return false;
+function evaluateCharge(attacker, dx, dy, tKing, tDefense) {
+    if (dx === 0 && dy === 0) return { hit: false, blocked: false };
     let stepX = dx === 0 ? 0 : dx / Math.abs(dx);
     let stepY = dy === 0 ? 0 : dy / Math.abs(dy);
     let cX = attacker.x + stepX; let cY = attacker.y + stepY;
     while (cX >= 0 && cX <= 8 && cY >= 0 && cY <= 8) {
-        if (cX === tDefense.x && cY === tDefense.y) return false;
-        if (cX === tKing.x && cY === tKing.y) return true;
+        if (tDefense && tDefense.hp > 0 && cX === tDefense.x && cY === tDefense.y) {
+            return { hit: false, blocked: true };
+        }
+        if (cX === tKing.x && cY === tKing.y) {
+            return { hit: true, blocked: false };
+        }
         cX += stepX; cY += stepY;
     }
-    return false;
+    return { hit: false, blocked: false };
+}
+
+function checkChargeHit(attacker, dx, dy, tKing, tDefense) {
+    const res = evaluateCharge(attacker, dx, dy, tKing, tDefense);
+    return res.hit;
 }
 
 // 電腦 AI 決策演算法
@@ -1025,7 +1089,7 @@ function generateAIAction(room) {
         return moves[Math.floor(Math.random() * moves.length)];
     } else {
         // 35% 機率變陣 (INNER)
-        const piece = Math.random() > 0.5 ? 'assault' : 'defense';
+        const piece = (p2.defense && p2.defense.hp > 0 && Math.random() > 0.5) ? 'defense' : 'assault';
         // 隨機選一個周圍九宮格的偏移量 (不能為 0, 0)
         let offsets = [];
         for (let x = -1; x <= 1; x++) {

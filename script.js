@@ -16,13 +16,23 @@ let timerInterval = null;
 let localHistory = [];
 
 // ---- Socket 連線與監聽器重構 ----
-function initSocket(token = null) {
+function initSocket(initialToken = null) {
     if (socket) {
         socket.disconnect();
     }
     const socketUrl = window.location.protocol === 'file:' ? "http://localhost:3000" : undefined;
     socket = io(socketUrl, {
-        auth: { token }
+        auth: (cb) => {
+            if (supabaseClient) {
+                supabaseClient.auth.getSession().then(({ data: { session } }) => {
+                    cb({ token: session ? session.access_token : null });
+                }).catch(() => {
+                    cb({ token: null });
+                });
+            } else {
+                cb({ token: null });
+            }
+        }
     });
     bindSocketEvents();
 }
@@ -308,8 +318,8 @@ function renderBoard() {
             else if (x === gameState.p1.assault.x && y === gameState.p1.assault.y) { 
                 pieceHtml = `<div class="piece-container">${getPieceSVG('assault', 'p1')}<div class="piece-label label-p1">突擊</div></div>`; 
             } 
-            else if (x === gameState.p1.defense.x && y === gameState.p1.defense.y) { 
-                pieceHtml = `<div class="piece-container">${getPieceSVG('defense', 'p1')}<div class="piece-label label-p1">防禦</div></div>`; 
+            else if (gameState.p1.defense && gameState.p1.defense.hp > 0 && x === gameState.p1.defense.x && y === gameState.p1.defense.y) { 
+                pieceHtml = `<div class="piece-container">${getPieceSVG('defense', 'p1')}<div class="piece-label label-p1">防禦 [${gameState.p1.defense.hp}]</div></div>`; 
             } 
             else if (x === gameState.p2.king.x && y === gameState.p2.king.y) { 
                 pieceHtml = `<div class="piece-container">${getPieceSVG('king', 'p2')}<div class="piece-label label-p2">紅王</div></div>`; 
@@ -317,8 +327,8 @@ function renderBoard() {
             else if (x === gameState.p2.assault.x && y === gameState.p2.assault.y) { 
                 pieceHtml = `<div class="piece-container">${getPieceSVG('assault', 'p2')}<div class="piece-label label-p2">突擊</div></div>`; 
             } 
-            else if (x === gameState.p2.defense.x && y === gameState.p2.defense.y) { 
-                pieceHtml = `<div class="piece-container">${getPieceSVG('defense', 'p2')}<div class="piece-label label-p2">防禦</div></div>`; 
+            else if (gameState.p2.defense && gameState.p2.defense.hp > 0 && x === gameState.p2.defense.x && y === gameState.p2.defense.y) { 
+                pieceHtml = `<div class="piece-container">${getPieceSVG('defense', 'p2')}<div class="piece-label label-p2">防禦 [${gameState.p2.defense.hp}]</div></div>`; 
             }
             
             if (pieceHtml) {
@@ -331,11 +341,11 @@ function renderBoard() {
             if (myRole === 'p1') {
                 if (x === gameState.p1.king.x && y === gameState.p1.king.y) { isOwnPiece = true; pieceType = 'king'; }
                 else if (x === gameState.p1.assault.x && y === gameState.p1.assault.y) { isOwnPiece = true; pieceType = 'assault'; }
-                else if (x === gameState.p1.defense.x && y === gameState.p1.defense.y) { isOwnPiece = true; pieceType = 'defense'; }
+                else if (gameState.p1.defense && gameState.p1.defense.hp > 0 && x === gameState.p1.defense.x && y === gameState.p1.defense.y) { isOwnPiece = true; pieceType = 'defense'; }
             } else if (myRole === 'p2') {
                 if (x === gameState.p2.king.x && y === gameState.p2.king.y) { isOwnPiece = true; pieceType = 'king'; }
                 else if (x === gameState.p2.assault.x && y === gameState.p2.assault.y) { isOwnPiece = true; pieceType = 'assault'; }
-                else if (x === gameState.p2.defense.x && y === gameState.p2.defense.y) { isOwnPiece = true; pieceType = 'defense'; }
+                else if (gameState.p2.defense && gameState.p2.defense.hp > 0 && x === gameState.p2.defense.x && y === gameState.p2.defense.y) { isOwnPiece = true; pieceType = 'defense'; }
             }
 
             if (isOwnPiece && !isGameOver && !controlsLocked) {
@@ -776,51 +786,84 @@ function bindSocketEvents() {
     });
 }
 
-// 監聽 Auth 狀態變更
-if (supabaseClient) {
-    supabaseClient.auth.onAuthStateChange(async (event, session) => {
-        if (session && session.user) {
-            let profile = null;
-            try {
-                // 嘗試獲取資料庫個人檔案
-                const { data, error } = await supabaseClient
-                    .from('profiles')
-                    .select('*')
-                    .eq('id', session.user.id)
-                    .single();
-                
-                if (!error && data) {
-                    profile = data;
-                } else {
-                    console.warn("無法取得 Profile，將使用 Auth 中繼資料：", error);
-                }
-            } catch (err) {
-                console.error("讀取 Profile 過程中發生異常：", err);
+async function handleSession(session, event) {
+    if (session && session.user) {
+        let profile = null;
+        try {
+            const { data, error } = await supabaseClient
+                .from('profiles')
+                .select('*')
+                .eq('id', session.user.id)
+                .single();
+            
+            if (!error && data) {
+                profile = data;
             }
-            
-            const userMetadata = session.user.user_metadata;
-            currentUser = {
-                id: session.user.id,
-                username: profile?.username || userMetadata?.full_name || userMetadata?.name || '會員玩家',
-                avatarUrl: profile?.avatar_url || userMetadata?.avatar_url || '',
-                wins: profile?.wins || 0,
-                losses: profile?.losses || 0,
-                mmr: profile?.mmr || 1000,
-                isGuest: false
-            };
-            
-            updateAuthUI(currentUser);
-            initSocket(session.access_token);
+        } catch (err) {
+            console.error("讀取 Profile 異常：", err);
+        }
+        
+        const userMetadata = session.user.user_metadata;
+        currentUser = {
+            id: session.user.id,
+            username: profile?.username || userMetadata?.full_name || userMetadata?.name || '會員玩家',
+            avatarUrl: profile?.avatar_url || userMetadata?.avatar_url || '',
+            wins: profile?.wins || 0,
+            losses: profile?.losses || 0,
+            mmr: profile?.mmr || 1000,
+            isGuest: false
+        };
+        
+        updateAuthUI(currentUser);
+        
+        if (socket) {
+            socket.auth = { token: session.access_token };
+            if (event === 'SIGNED_IN') {
+                socket.disconnect().connect();
+            }
         } else {
-            currentUser = null;
-            updateAuthUI(null);
+            initSocket(session.access_token);
+        }
+    } else {
+        currentUser = null;
+        updateAuthUI(null);
+        if (socket) {
+            socket.auth = { token: null };
+            if (event === 'SIGNED_OUT') {
+                socket.disconnect().connect();
+            }
+        } else {
             initSocket(null);
         }
-    });
-} else {
-    // 降級模式：直接初始化 Socket.IO
-    initSocket(null);
+    }
 }
+
+// 初始化驗證狀態與 Socket.IO 連線
+async function initAuth() {
+    if (supabaseClient) {
+        try {
+            // 取得當前 Session (會自動嘗試從 localStorage 恢復並重新整理過期 token)
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            await handleSession(session, 'INITIAL_SESSION');
+        } catch (err) {
+            console.error("初始化驗證狀態失敗，降級為訪客：", err);
+            await handleSession(null, 'INITIAL_SESSION');
+        }
+        
+        // 監聽後續狀態變更
+        supabaseClient.auth.onAuthStateChange(async (event, session) => {
+            // 排除重複的初始觸發
+            if (event === 'INITIAL_SESSION') return;
+            await handleSession(session, event);
+        });
+    } else {
+        // 降級模式：直接初始化 Socket.IO
+        initSocket(null);
+    }
+}
+
+// 執行初始化
+initAuth();
 
 // ---- 對局結算彈窗邏輯 ----
 function closeGameOverModal() {
