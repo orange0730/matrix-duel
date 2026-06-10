@@ -1216,17 +1216,165 @@ function executeMove(playerState, action, playerNum) {
     }
 }
     
-function checkChargeHit(attacker, dx, dy, tKing, tDefense) {
+function checkChargeHit(attacker, dx, dy, tKing, tPlayerState) {
     if (dx === 0 && dy === 0) return false;
     let stepX = dx === 0 ? 0 : dx / Math.abs(dx);
     let stepY = dy === 0 ? 0 : dy / Math.abs(dy);
     let cX = attacker.x + stepX; let cY = attacker.y + stepY;
+
+    // 檢查某一格是否被防禦兵或堡壘阻擋
+    const isBlockedByDefense = (x, y) => {
+        if (!tPlayerState) return false;
+        // 相容傳入單一棋子對象的舊呼叫
+        if (tPlayerState.x === x && tPlayerState.y === y) return true;
+        
+        const checkPiece = (p) => {
+            if (!p) return false;
+            if (p.type === 'defense' && p.x === x && p.y === y) return true;
+            if (p.type === 'bastion') {
+                if (p.x === x && p.y === y) return true;
+                if (p.extraX === x && p.extraY === y) return true;
+            }
+            return false;
+        };
+        return checkPiece(tPlayerState.piece1) || checkPiece(tPlayerState.piece2);
+    };
+
     while (cX >= 0 && cX <= 8 && cY >= 0 && cY <= 8) {
-        if (cX === tDefense.x && cY === tDefense.y) return false;
+        if (isBlockedByDefense(cX, cY)) return false;
         if (cX === tKing.x && cY === tKing.y) return true;
         cX += stepX; cY += stepY;
     }
     return false;
+}
+
+function executeDisrupt(attacker, dx, dy, pState, oppState, isP2Attacker, logs, teamName, oppTeamName) {
+    if (dx === 0 && dy === 0) return;
+    let stepX = dx === 0 ? 0 : dx / Math.abs(dx);
+    let stepY = dy === 0 ? 0 : dy / Math.abs(dy);
+
+    const isBlocked = (x, y) => {
+        const checkPiece = (p) => {
+            if (!p) return false;
+            if (p.type === 'defense' && p.x === x && p.y === y) return true;
+            if (p.type === 'bastion') {
+                if (p.x === x && p.y === y) return true;
+                if (p.extraX === x && p.extraY === y) return true;
+            }
+            return false;
+        };
+        return checkPiece(oppState.piece1) || checkPiece(oppState.piece2);
+    };
+
+    const isCellOccupied = (x, y, playerState) => {
+        const grids = getOccupiedGrids(playerState);
+        return grids.some(g => g.x === x && g.y === y);
+    };
+
+    let cX = attacker.x + stepX;
+    let cY = attacker.y + stepY;
+    let hitPieceKey = null;
+
+    while (cX >= 0 && cX <= 8 && cY >= 0 && cY <= 8) {
+        if (isBlocked(cX, cY)) {
+            logs.push(`🌀 ${teamName}時空干擾者發射干擾波，但被${oppTeamName}防線完美阻擋！`);
+            return;
+        }
+
+        if (oppState.king && cX === oppState.king.x && cY === oppState.king.y) {
+            hitPieceKey = 'king';
+            break;
+        }
+
+        if (oppState.piece1) {
+            if (oppState.piece1.x === cX && oppState.piece1.y === cY) {
+                hitPieceKey = 'piece1';
+                break;
+            }
+            if (oppState.piece1.type === 'bastion' && oppState.piece1.extraX === cX && oppState.piece1.extraY === cY) {
+                hitPieceKey = 'piece1';
+                break;
+            }
+        }
+
+        if (oppState.piece2) {
+            if (oppState.piece2.x === cX && oppState.piece2.y === cY) {
+                hitPieceKey = 'piece2';
+                break;
+            }
+            if (oppState.piece2.type === 'bastion' && oppState.piece2.extraX === cX && oppState.piece2.extraY === cY) {
+                hitPieceKey = 'piece2';
+                break;
+            }
+        }
+
+        cX += stepX;
+        cY += stepY;
+    }
+
+    if (!hitPieceKey) {
+        logs.push(`🌀 ${teamName}時空干擾者發射干擾波，但未命中任何目標。`);
+        return;
+    }
+
+    if (hitPieceKey === 'king') {
+        const emptySpaces = [];
+        for (let ox = -1; ox <= 1; ox++) {
+            for (let oy = -1; oy <= 1; oy++) {
+                if (ox === 0 && oy === 0) continue;
+                const tx = oppState.king.x + ox;
+                const ty = oppState.king.y + oy;
+                if (tx >= 0 && tx <= 8 && ty >= 0 && ty <= 8) {
+                    if (!isCellOccupied(tx, ty, oppState)) {
+                        emptySpaces.push({ x: tx, y: ty });
+                    }
+                }
+            }
+        }
+
+        if (emptySpaces.length > 0) {
+            const target = emptySpaces[Math.floor(Math.random() * emptySpaces.length)];
+            oppState.king.x = target.x;
+            oppState.king.y = target.y;
+            logs.push(`🌀 ${teamName}時空干擾者命中${oppTeamName}國王！時空扭曲使${oppTeamName}國王隨機傳送至 (${target.x}, ${target.y})。`);
+        } else {
+            logs.push(`🌀 ${teamName}時空干擾者命中${oppTeamName}國王！但周圍已無空格可位移，傳送失效。`);
+        }
+    } else {
+        const pieceToTeleport = oppState[hitPieceKey];
+        const emptySpaces = [];
+        for (let ox = -1; ox <= 1; ox++) {
+            for (let oy = -1; oy <= 1; oy++) {
+                if (ox === 0 && oy === 0) continue;
+                const tx = oppState.king.x + ox;
+                const ty = oppState.king.y + oy;
+                if (tx >= 0 && tx <= 8 && ty >= 0 && ty <= 8) {
+                    if (!isCellOccupied(tx, ty, oppState)) {
+                        emptySpaces.push({ x: tx, y: ty });
+                    }
+                }
+            }
+        }
+
+        if (emptySpaces.length > 0) {
+            const target = emptySpaces[Math.floor(Math.random() * emptySpaces.length)];
+            const oldX = pieceToTeleport.x;
+            const oldY = pieceToTeleport.y;
+            pieceToTeleport.x = target.x;
+            pieceToTeleport.y = target.y;
+
+            if (pieceToTeleport.type === 'bastion') {
+                const diffX = pieceToTeleport.x - oldX;
+                const diffY = pieceToTeleport.y - oldY;
+                pieceToTeleport.extraX += diffX;
+                pieceToTeleport.extraY += diffY;
+            }
+
+            logs.push(`🌀 ${teamName}時空干擾者命中${oppTeamName}的${getChineseName(pieceToTeleport.type)}！將其強行傳送至國王周圍的 (${target.x}, ${target.y})！`);
+        } else {
+            logs.push(`🌀 ${teamName}時空干擾者命中${oppTeamName}的${getChineseName(pieceToTeleport.type)}！但國王周圍已無空格可傳送，傳送失敗。`);
+        }
+    }
 }
 
 // 電腦 AI 決策演算法
@@ -1234,41 +1382,75 @@ function generateAIAction(room) {
     const p1 = room.gameState.p1;
     const p2 = room.gameState.p2;
 
-    // 1. 檢查是否能斬首玩家國王
-    let dx = p2.assault.x - p2.king.x;
-    let dy = p2.assault.y - p2.king.y;
-    if (checkChargeHit(p2.assault, dx, dy, p1.king, p1.defense)) {
-        return 'CHARGE';
+    // 尋找某個玩家具備特定類型的棋子 key ('piece1' 或 'piece2')
+    const findPieceKeyByType = (playerState, type) => {
+        if (playerState.piece1 && playerState.piece1.type === type) return 'piece1';
+        if (playerState.piece2 && playerState.piece2.type === type) return 'piece2';
+        return null;
+    };
+
+    const p2AssaultKey = findPieceKeyByType(p2, 'assault');
+    const p1AssaultKey = findPieceKeyByType(p1, 'assault');
+
+    // 1. 檢查 AI 是否能利用突擊兵斬首玩家國王
+    if (p2AssaultKey) {
+        const attacker = p2[p2AssaultKey];
+        let dx = attacker.x - p2.king.x;
+        let dy = attacker.y - p2.king.y;
+        if (checkChargeHit(attacker, dx, dy, p1.king, p1)) {
+            return `CHARGE_${p2AssaultKey}`;
+        }
     }
 
-    // 2. 檢查自己國王是否面臨被斬首威脅
-    let pdx = p1.assault.x - p1.king.x;
-    let pdy = p1.assault.y - p1.king.y;
-    let isThreatened = checkChargeHit(p1.assault, pdx, pdy, p2.king, p2.defense);
+    // 2. 檢查 AI 國王是否面臨玩家突擊兵的斬首威脅
+    let isThreatened = false;
+    if (p1AssaultKey) {
+        const attacker = p1[p1AssaultKey];
+        let dx = attacker.x - p1.king.x;
+        let dy = attacker.y - p1.king.y;
+        isThreatened = checkChargeHit(attacker, dx, dy, p2.king, p2);
+    }
 
     if (isThreatened) {
-        // 面臨威脅：高機率發動大移動閃避，或進行變陣
-        // 因為 AI 在上方，往左右、後退或後退斜角是比較安全的躲避方式
+        // 面臨威脅：高機率發動大移動閃避
         const choices = ['MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_DOWN', 'MOVE_DOWN_LEFT', 'MOVE_DOWN_RIGHT'];
         return choices[Math.floor(Math.random() * choices.length)];
     }
 
     // 3. 普通決策
     const rand = Math.random();
+    
+    // 3.1 嘗試衝鋒或干擾 (如果有相應兵種)
     if (rand < 0.25) {
-        // 25% 機率衝鋒威脅
-        return 'CHARGE';
-    } else if (rand < 0.65) {
-        // 40% 機率進行大移動 (偏好朝玩家靠近，AI是p2，往前是 MOVE_UP 或斜向往前)
+        if (p2AssaultKey) {
+            return `CHARGE_${p2AssaultKey}`;
+        }
+        const p2DisrupterKey = findPieceKeyByType(p2, 'disrupter');
+        if (p2DisrupterKey) {
+            return `DISRUPT_${p2DisrupterKey}`;
+        }
+    }
+    
+    // 3.2 大移動 (40% 機率)
+    if (rand < 0.65) {
         const moves = ['MOVE_UP', 'MOVE_UP', 'MOVE_UP_LEFT', 'MOVE_UP_RIGHT', 'MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_DOWN'];
         return moves[Math.floor(Math.random() * moves.length)];
-    } else {
-        // 35% 機率變陣 (INNER)
-        const piece = Math.random() > 0.5 ? 'defense' : 'assault';
-        // 隨機選一個周圍九宮格的偏移量 (不能為 0, 0)
+    }
+    
+    // 3.3 變陣 (35% 機率)
+    const pieceKeys = [];
+    if (p2.piece1) pieceKeys.push('piece1');
+    if (p2.piece2) pieceKeys.push('piece2');
+    
+    if (pieceKeys.length > 0) {
+        const chosenKey = pieceKeys[Math.floor(Math.random() * pieceKeys.length)];
+        const piece = p2[chosenKey];
+        
+        // 隨機選一個偏移量，刺客是 5x5，其他是 3x3
+        const range = piece.type === 'assassin' ? 2 : 1;
         let offsets = [];
-        for (let x = -1; x <= 1; x++) {
-            for (let y = -1; y <= 1; y++) {
+        for (let x = -range; x <= range; x++) {
+            for (let y = -range; y <= range; y++) {
                 if (x === 0 && y === 0) continue;
                 offsets.push({ x, y });
             }
@@ -1276,9 +1458,11 @@ function generateAIAction(room) {
         const targetOffset = offsets[Math.floor(Math.random() * offsets.length)];
         return {
             type: 'INNER',
-            payload: { piece, targetOffset }
+            payload: { piece: chosenKey, targetOffset }
         };
     }
+
+    return 'MOVE_DOWN';
 }
 
 const PORT = process.env.PORT || 3000;
