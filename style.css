@@ -677,6 +677,26 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     box-shadow: 0 0 8px rgba(245, 158, 11, 0.2);
 }
 
+.vs-player-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.p1-vs-side .vs-player-info {
+    align-items: flex-start;
+}
+
+.p2-vs-side .vs-player-info {
+    align-items: flex-end;
+}
+
+.vs-player-badges {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
 .vs-divider {
     font-size: 1.2rem;
     font-weight: 900;
