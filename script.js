@@ -498,6 +498,18 @@ function renderBoard() {
                     let offY = y - myKing.y;
                     if (Math.abs(offX) <= maxDist && Math.abs(offY) <= maxDist) {
                         if (!(offX === 0 && offY === 0)) {
+                            // 檢查是否被敵方任何棋子或己方國王佔據
+                            let isOccupiedByBlocked = false;
+                            const oppRole = myRole === 'p1' ? 'p2' : 'p1';
+                            const oppState = gameState ? gameState[oppRole] : null;
+                            
+                            if (getPieceAt(oppState, x, y)) {
+                                isOccupiedByBlocked = true;
+                            }
+                            if (myKing && myKing.x === x && myKing.y === y) {
+                                isOccupiedByBlocked = true;
+                            }
+
                             // Enforce Bastion cannot swap
                             let isSwap = false;
                             const otherPieceKey = selectedPiece === 'piece1' ? 'piece2' : 'piece1';
@@ -509,7 +521,9 @@ function renderBoard() {
                                 }
                             }
                             
-                            if (movingPiece.type === 'bastion' && isSwap) {
+                            if (isOccupiedByBlocked) {
+                                // Block move (cannot step on enemies or own king)
+                            } else if (movingPiece.type === 'bastion' && isSwap) {
                                 // Block swap
                             } else {
                                 cell.classList.add('highlight-inner');

@@ -1146,6 +1146,25 @@ function executeInnerMove(playerState, payload, logs, teamName, playerNum) {
     let targetY = playerState.king.y + dy;
     if (targetX < 0 || targetX > 8 || targetY < 0 || targetY > 8) return;
 
+    // 國王重疊判定
+    if (targetX === playerState.king.x && targetY === playerState.king.y) return;
+
+    let extraX = null;
+    let extraY = null;
+    if (p.type === 'bastion') {
+        const extraOffset = getBastionExtraOffset(dx, dy, playerNum);
+        extraX = playerState.king.x + extraOffset.x;
+        extraY = playerState.king.y + extraOffset.y;
+        
+        // 鋼鐵堡壘另一格的邊界檢測
+        if (extraX < 0 || extraX > 8 || extraY < 0 || extraY > 8) {
+            logs.push(`${teamName}：鋼鐵堡壘另一格超出棋盤邊界，變陣無效。`);
+            return;
+        }
+        // 鋼鐵堡壘另一格與國王重疊判定
+        if (extraX === playerState.king.x && extraY === playerState.king.y) return;
+    }
+
     const otherPieceKey = pieceKey === 'piece1' ? 'piece2' : 'piece1';
     const otherP = playerState[otherPieceKey];
 
@@ -1155,6 +1174,15 @@ function executeInnerMove(playerState, payload, logs, teamName, playerNum) {
             isSwap = true;
         } else if (otherP.type === 'bastion' && otherP.extraX === targetX && otherP.extraY === targetY) {
             isSwap = true;
+        }
+        
+        // 如果不是互換，還要檢查堡壘的另一格是否與 otherP 重疊
+        if (!isSwap && p.type === 'bastion') {
+            if ((otherP.x === extraX && otherP.y === extraY) || 
+                (otherP.type === 'bastion' && otherP.extraX === extraX && otherP.extraY === extraY)) {
+                logs.push(`${teamName}：鋼鐵堡壘變陣位置發生衝突！`);
+                return;
+            }
         }
     }
 
@@ -1174,9 +1202,8 @@ function executeInnerMove(playerState, payload, logs, teamName, playerNum) {
         p.x = targetX;
         p.y = targetY;
         if (p.type === 'bastion') {
-            const extraOffset = getBastionExtraOffset(dx, dy, playerNum);
-            p.extraX = playerState.king.x + extraOffset.x;
-            p.extraY = playerState.king.y + extraOffset.y;
+            p.extraX = extraX;
+            p.extraY = extraY;
         }
         logs.push(`${teamName}：${getChineseName(p.type)}位移變陣。`);
     }
@@ -1266,9 +1293,10 @@ function executeDisrupt(attacker, dx, dy, pState, oppState, isP2Attacker, logs, 
         return checkPiece(oppState.piece1) || checkPiece(oppState.piece2);
     };
 
-    const isCellOccupied = (x, y, playerState) => {
-        const grids = getOccupiedGrids(playerState);
-        return grids.some(g => g.x === x && g.y === y);
+    const isCellOccupied = (x, y) => {
+        const grids1 = getOccupiedGrids(pState);
+        const grids2 = getOccupiedGrids(oppState);
+        return grids1.some(g => g.x === x && g.y === y) || grids2.some(g => g.x === x && g.y === y);
     };
 
     let cX = attacker.x + stepX;
@@ -1325,7 +1353,7 @@ function executeDisrupt(attacker, dx, dy, pState, oppState, isP2Attacker, logs, 
                 const tx = oppState.king.x + ox;
                 const ty = oppState.king.y + oy;
                 if (tx >= 0 && tx <= 8 && ty >= 0 && ty <= 8) {
-                    if (!isCellOccupied(tx, ty, oppState)) {
+                    if (!isCellOccupied(tx, ty)) {
                         emptySpaces.push({ x: tx, y: ty });
                     }
                 }
@@ -1349,7 +1377,7 @@ function executeDisrupt(attacker, dx, dy, pState, oppState, isP2Attacker, logs, 
                 const tx = oppState.king.x + ox;
                 const ty = oppState.king.y + oy;
                 if (tx >= 0 && tx <= 8 && ty >= 0 && ty <= 8) {
-                    if (!isCellOccupied(tx, ty, oppState)) {
+                    if (!isCellOccupied(tx, ty)) {
                         emptySpaces.push({ x: tx, y: ty });
                     }
                 }
