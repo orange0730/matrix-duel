@@ -208,6 +208,19 @@ function createInitialState(p1Pieces, p2Pieces) {
     };
 }
 
+function validatePieces(pieces) {
+    const pool = ['assault', 'defense', 'assassin', 'bastion', 'disrupter'];
+    if (!Array.isArray(pieces) || pieces.length !== 2) {
+        return ['assault', 'defense'];
+    }
+    const p1 = pieces[0];
+    const p2 = pieces[1];
+    if (!pool.includes(p1) || !pool.includes(p2) || p1 === p2) {
+        return ['assault', 'defense'];
+    }
+    return pieces;
+}
+
 function getRandomAIPieces() {
     const pool = ['assault', 'defense', 'assassin', 'bastion', 'disrupter'];
     const first = pool[Math.floor(Math.random() * pool.length)];
@@ -468,7 +481,7 @@ io.on('connection', (socket) => {
             }
         }
 
-        const pieces = (payload && Array.isArray(payload.pieces)) ? payload.pieces : ['assault', 'defense'];
+        const pieces = validatePieces(payload && payload.pieces);
         const aiPieces = getRandomAIPieces();
 
         const roomId = `ai_${Date.now()}`;
@@ -519,9 +532,7 @@ io.on('connection', (socket) => {
                 targetId = payload;
             } else if (typeof payload === 'object') {
                 targetId = payload.targetId || null;
-                if (Array.isArray(payload.pieces)) {
-                    pieces = payload.pieces;
-                }
+                pieces = validatePieces(payload.pieces);
             }
         }
         socket.selectedPieces = pieces;
@@ -559,7 +570,7 @@ io.on('connection', (socket) => {
 
     // ---- 2. 好友房間 ----
     socket.on('createPrivateRoom', (payload) => {
-        const pieces = (payload && Array.isArray(payload.pieces)) ? payload.pieces : ['assault', 'defense'];
+        const pieces = validatePieces(payload && payload.pieces);
         socket.selectedPieces = pieces;
 
         const roomId = Math.floor(100000 + Math.random() * 900000).toString();
@@ -589,9 +600,7 @@ io.on('connection', (socket) => {
                 roomId = payload;
             } else if (typeof payload === 'object') {
                 roomId = payload.roomId;
-                if (Array.isArray(payload.pieces)) {
-                    pieces = payload.pieces;
-                }
+                pieces = validatePieces(payload.pieces);
             }
         }
         socket.selectedPieces = pieces;
@@ -620,7 +629,7 @@ io.on('connection', (socket) => {
             room.p2Name = s2?.user?.username || `訪客-${socket.id.substring(0, 6)}`;
             
             // Re-initialize game state dynamically with both players' choices
-            room.gameState = createInitialState(s1?.selectedPieces, s2?.selectedPieces);
+            room.gameState = createInitialState(validatePieces(s1?.selectedPieces), validatePieces(s2?.selectedPieces));
 
             socket.join(roomId);
             
@@ -729,6 +738,13 @@ io.on('connection', (socket) => {
             } catch (err) {
                 console.error("電腦 AI 對戰回合處理錯誤:", err);
                 socket.emit('errorMsg', '電腦對戰結算時發生內部錯誤');
+                socket.emit('roundResolved', {
+                    gameState: room.gameState,
+                    log: "⚠️ 結算時發生內部錯誤，請重試！",
+                    gameOver: false
+                });
+                room.choices.p1 = null;
+                room.choices.p2 = null;
             }
             return;
         }
@@ -764,6 +780,14 @@ io.on('connection', (socket) => {
             } catch (err) {
                 console.error("對戰回合處理錯誤:", err);
                 io.to(roomId).emit('errorMsg', '對局結算時發生內部錯誤');
+                io.to(roomId).emit('roundResolved', {
+                    gameState: room.gameState,
+                    log: "⚠️ 結算時發生內部錯誤，請重試！",
+                    gameOver: false
+                });
+                room.choices.p1 = null;
+                room.choices.p2 = null;
+                startRoomTimer(roomId);
             }
         }
     });
@@ -845,7 +869,7 @@ function startGame(p1Id, p2Id) {
         p1Name: s1?.user?.username || `訪客-${p1Id.substring(0, 6)}`,
         p2Name: s2?.user?.username || `訪客-${p2Id.substring(0, 6)}`,
         choices: { p1: null, p2: null },
-        gameState: createInitialState(s1?.selectedPieces, s2?.selectedPieces),
+        gameState: createInitialState(validatePieces(s1?.selectedPieces), validatePieces(s2?.selectedPieces)),
         spectators: [],
         roundsCount: 0,
         battleLogs: [],
@@ -1001,7 +1025,7 @@ function resolveGameLogic(room) {
                 if (attacker && attacker.type === 'disrupter') {
                     let dx = attacker.x - state.p2.king.x;
                     let dy = attacker.y - state.p2.king.y;
-                    executeDisrupt(attacker, dx, dy, state.p1, state.p2, true, logs, "紅方", "藍方");
+                    executeDisrupt(attacker, dx, dy, state.p2, state.p1, true, logs, "紅方", "藍方");
                 }
             }
         }
@@ -1371,6 +1395,10 @@ function executeDisrupt(attacker, dx, dy, pState, oppState, isP2Attacker, logs, 
     } else {
         const pieceToTeleport = oppState[hitPieceKey];
         const emptySpaces = [];
+        const isBastion = pieceToTeleport.type === 'bastion';
+        const extraDx = isBastion ? (pieceToTeleport.extraX - pieceToTeleport.x) : 0;
+        const extraDy = isBastion ? (pieceToTeleport.extraY - pieceToTeleport.y) : 0;
+
         for (let ox = -1; ox <= 1; ox++) {
             for (let oy = -1; oy <= 1; oy++) {
                 if (ox === 0 && oy === 0) continue;
@@ -1378,7 +1406,17 @@ function executeDisrupt(attacker, dx, dy, pState, oppState, isP2Attacker, logs, 
                 const ty = oppState.king.y + oy;
                 if (tx >= 0 && tx <= 8 && ty >= 0 && ty <= 8) {
                     if (!isCellOccupied(tx, ty)) {
-                        emptySpaces.push({ x: tx, y: ty });
+                        if (isBastion) {
+                            const etx = tx + extraDx;
+                            const ety = ty + extraDy;
+                            if (etx >= 0 && etx <= 8 && ety >= 0 && ety <= 8) {
+                                if (!isCellOccupied(etx, ety)) {
+                                    emptySpaces.push({ x: tx, y: ty });
+                                }
+                            }
+                        } else {
+                            emptySpaces.push({ x: tx, y: ty });
+                        }
                     }
                 }
             }

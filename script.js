@@ -523,7 +523,7 @@ function renderBoard() {
                             
                             if (isOccupiedByBlocked) {
                                 // Block move (cannot step on enemies or own king)
-                            } else if (movingPiece.type === 'bastion' && isSwap) {
+                            } else if ((movingPiece.type === 'bastion' || (otherPiece && otherPiece.type === 'bastion')) && isSwap) {
                                 // Block swap
                             } else {
                                 cell.classList.add('highlight-inner');
