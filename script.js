@@ -318,8 +318,8 @@ function renderBoard() {
             else if (x === gameState.p1.assault.x && y === gameState.p1.assault.y) { 
                 pieceHtml = `<div class="piece-container">${getPieceSVG('assault', 'p1')}<div class="piece-label label-p1">突擊</div></div>`; 
             } 
-            else if (gameState.p1.defense && gameState.p1.defense.hp > 0 && x === gameState.p1.defense.x && y === gameState.p1.defense.y) { 
-                pieceHtml = `<div class="piece-container">${getPieceSVG('defense', 'p1')}<div class="piece-label label-p1">防禦 [${gameState.p1.defense.hp}]</div></div>`; 
+            else if (x === gameState.p1.defense.x && y === gameState.p1.defense.y) { 
+                pieceHtml = `<div class="piece-container">${getPieceSVG('defense', 'p1')}<div class="piece-label label-p1">防禦</div></div>`; 
             } 
             else if (x === gameState.p2.king.x && y === gameState.p2.king.y) { 
                 pieceHtml = `<div class="piece-container">${getPieceSVG('king', 'p2')}<div class="piece-label label-p2">紅王</div></div>`; 
@@ -327,8 +327,8 @@ function renderBoard() {
             else if (x === gameState.p2.assault.x && y === gameState.p2.assault.y) { 
                 pieceHtml = `<div class="piece-container">${getPieceSVG('assault', 'p2')}<div class="piece-label label-p2">突擊</div></div>`; 
             } 
-            else if (gameState.p2.defense && gameState.p2.defense.hp > 0 && x === gameState.p2.defense.x && y === gameState.p2.defense.y) { 
-                pieceHtml = `<div class="piece-container">${getPieceSVG('defense', 'p2')}<div class="piece-label label-p2">防禦 [${gameState.p2.defense.hp}]</div></div>`; 
+            else if (x === gameState.p2.defense.x && y === gameState.p2.defense.y) { 
+                pieceHtml = `<div class="piece-container">${getPieceSVG('defense', 'p2')}<div class="piece-label label-p2">防禦</div></div>`; 
             }
             
             if (pieceHtml) {
@@ -341,11 +341,11 @@ function renderBoard() {
             if (myRole === 'p1') {
                 if (x === gameState.p1.king.x && y === gameState.p1.king.y) { isOwnPiece = true; pieceType = 'king'; }
                 else if (x === gameState.p1.assault.x && y === gameState.p1.assault.y) { isOwnPiece = true; pieceType = 'assault'; }
-                else if (gameState.p1.defense && gameState.p1.defense.hp > 0 && x === gameState.p1.defense.x && y === gameState.p1.defense.y) { isOwnPiece = true; pieceType = 'defense'; }
+                else if (x === gameState.p1.defense.x && y === gameState.p1.defense.y) { isOwnPiece = true; pieceType = 'defense'; }
             } else if (myRole === 'p2') {
                 if (x === gameState.p2.king.x && y === gameState.p2.king.y) { isOwnPiece = true; pieceType = 'king'; }
                 else if (x === gameState.p2.assault.x && y === gameState.p2.assault.y) { isOwnPiece = true; pieceType = 'assault'; }
-                else if (gameState.p2.defense && gameState.p2.defense.hp > 0 && x === gameState.p2.defense.x && y === gameState.p2.defense.y) { isOwnPiece = true; pieceType = 'defense'; }
+                else if (x === gameState.p2.defense.x && y === gameState.p2.defense.y) { isOwnPiece = true; pieceType = 'defense'; }
             }
 
             if (isOwnPiece && !isGameOver && !controlsLocked) {
