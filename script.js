@@ -382,6 +382,16 @@ function getPieceSVG(type, team) {
 
 // ---- 棋盤渲染 ----
 function renderBoard() {
+    // 同步更新行動點數 (AP) 顯示
+    const p1ApEl = document.getElementById('vs-p1-ap');
+    const p2ApEl = document.getElementById('vs-p2-ap');
+    if (p1ApEl && gameState?.p1) {
+        p1ApEl.innerText = `AP: ${gameState.p1.ap || 0}`;
+    }
+    if (p2ApEl && gameState?.p2) {
+        p2ApEl.innerText = `AP: ${gameState.p2.ap || 0}`;
+    }
+
     const boardEl = document.getElementById('board');
     boardEl.innerHTML = '';
     const isP2 = myRole === 'p2';
@@ -465,73 +475,80 @@ function renderBoard() {
                 const myState = myRole === 'p2' ? gameState.p2 : gameState.p1;
                 const movingPiece = myState[selectedPiece];
 
-                // 國王 (K) 大移動：高亮前後左右一格
+                // 國王 (K) 大移動：高亮前後左右一格 (需要 2 AP)
                 if (selectedPiece === 'king') {
-                    const adjacent = [
-                        { dir: 'UP', x: myKing.x, y: isP2 ? myKing.y + 1 : myKing.y - 1 },
-                        { dir: 'DOWN', x: myKing.x, y: isP2 ? myKing.y - 1 : myKing.y + 1 },
-                        { dir: 'LEFT', x: isP2 ? myKing.x + 1 : myKing.x - 1, y: myKing.y },
-                        { dir: 'RIGHT', x: isP2 ? myKing.x - 1 : myKing.x + 1, y: myKing.y },
-                        { dir: 'UP_LEFT', x: isP2 ? myKing.x + 1 : myKing.x - 1, y: isP2 ? myKing.y + 1 : myKing.y - 1 },
-                        { dir: 'UP_RIGHT', x: isP2 ? myKing.x - 1 : myKing.x + 1, y: isP2 ? myKing.y + 1 : myKing.y - 1 },
-                        { dir: 'DOWN_LEFT', x: isP2 ? myKing.x + 1 : myKing.x - 1, y: isP2 ? myKing.y - 1 : myKing.y + 1 },
-                        { dir: 'DOWN_RIGHT', x: isP2 ? myKing.x - 1 : myKing.x + 1, y: isP2 ? myKing.y - 1 : myKing.y + 1 }
-                    ];
-                    
-                    adjacent.forEach(adj => {
-                        if (adj.x >= 0 && adj.x <= 8 && adj.y >= 0 && adj.y <= 8) {
-                            if (x === adj.x && y === adj.y) {
-                                cell.classList.add('highlight-move');
-                                cell.onclick = (e) => {
-                                    e.stopPropagation();
-                                    sendAction(`MOVE_${adj.dir}`);
-                                    selectedPiece = null;
-                                };
+                    const myAp = myState.ap || 0;
+                    if (myAp >= 2) {
+                        const adjacent = [
+                            { dir: 'UP', x: myKing.x, y: isP2 ? myKing.y + 1 : myKing.y - 1 },
+                            { dir: 'DOWN', x: myKing.x, y: isP2 ? myKing.y - 1 : myKing.y + 1 },
+                            { dir: 'LEFT', x: isP2 ? myKing.x + 1 : myKing.x - 1, y: myKing.y },
+                            { dir: 'RIGHT', x: isP2 ? myKing.x - 1 : myKing.x + 1, y: myKing.y },
+                            { dir: 'UP_LEFT', x: isP2 ? myKing.x + 1 : myKing.x - 1, y: isP2 ? myKing.y + 1 : myKing.y - 1 },
+                            { dir: 'UP_RIGHT', x: isP2 ? myKing.x - 1 : myKing.x + 1, y: isP2 ? myKing.y + 1 : myKing.y - 1 },
+                            { dir: 'DOWN_LEFT', x: isP2 ? myKing.x + 1 : myKing.x - 1, y: isP2 ? myKing.y - 1 : myKing.y + 1 },
+                            { dir: 'DOWN_RIGHT', x: isP2 ? myKing.x - 1 : myKing.x + 1, y: isP2 ? myKing.y - 1 : myKing.y + 1 }
+                        ];
+                        
+                        adjacent.forEach(adj => {
+                            if (adj.x >= 0 && adj.x <= 8 && adj.y >= 0 && adj.y <= 8) {
+                                if (x === adj.x && y === adj.y) {
+                                    cell.classList.add('highlight-move');
+                                    cell.onclick = (e) => {
+                                        e.stopPropagation();
+                                        sendAction(`MOVE_${adj.dir}`);
+                                        selectedPiece = null;
+                                    };
+                                }
                             }
-                        }
-                    });
+                        });
+                    }
                 }
                 // 變陣 (Phase 1)
                 else if (movingPiece) {
-                    const maxDist = movingPiece.type === 'assassin' ? 2 : 1;
-                    let offX = x - myKing.x;
-                    let offY = y - myKing.y;
-                    if (Math.abs(offX) <= maxDist && Math.abs(offY) <= maxDist) {
-                        if (!(offX === 0 && offY === 0)) {
-                            // 檢查是否被敵方任何棋子或己方國王佔據
-                            let isOccupiedByBlocked = false;
-                            const oppRole = myRole === 'p1' ? 'p2' : 'p1';
-                            const oppState = gameState ? gameState[oppRole] : null;
-                            
-                            if (getPieceAt(oppState, x, y)) {
-                                isOccupiedByBlocked = true;
-                            }
-                            if (myKing && myKing.x === x && myKing.y === y) {
-                                isOccupiedByBlocked = true;
-                            }
-
-                            // Enforce Bastion cannot swap
-                            let isSwap = false;
-                            const otherPieceKey = selectedPiece === 'piece1' ? 'piece2' : 'piece1';
-                            const otherPiece = myState[otherPieceKey];
-                            if (otherPiece) {
-                                if ((otherPiece.x === x && otherPiece.y === y) || 
-                                    (otherPiece.type === 'bastion' && otherPiece.extraX === x && otherPiece.extraY === y)) {
-                                    isSwap = true;
+                    const myAp = myState.ap || 0;
+                    const cost = (movingPiece.type === 'assassin' || movingPiece.type === 'bastion') ? 2 : 1;
+                    if (myAp >= cost) {
+                        const maxDist = movingPiece.type === 'assassin' ? 2 : 1;
+                        let offX = x - myKing.x;
+                        let offY = y - myKing.y;
+                        if (Math.abs(offX) <= maxDist && Math.abs(offY) <= maxDist) {
+                            if (!(offX === 0 && offY === 0)) {
+                                // 檢查是否被敵方任何棋子或己方國王佔據
+                                let isOccupiedByBlocked = false;
+                                const oppRole = myRole === 'p1' ? 'p2' : 'p1';
+                                const oppState = gameState ? gameState[oppRole] : null;
+                                
+                                if (getPieceAt(oppState, x, y)) {
+                                    isOccupiedByBlocked = true;
                                 }
-                            }
-                            
-                            if (isOccupiedByBlocked) {
-                                // Block move (cannot step on enemies or own king)
-                            } else if ((movingPiece.type === 'bastion' || (otherPiece && otherPiece.type === 'bastion')) && isSwap) {
-                                // Block swap
-                            } else {
-                                cell.classList.add('highlight-inner');
-                                cell.onclick = (e) => {
-                                    e.stopPropagation();
-                                    selectTargetGrid(offX, offY);
-                                    selectedPiece = null;
-                                };
+                                if (myKing && myKing.x === x && myKing.y === y) {
+                                    isOccupiedByBlocked = true;
+                                }
+
+                                // Enforce Bastion cannot swap
+                                let isSwap = false;
+                                const otherPieceKey = selectedPiece === 'piece1' ? 'piece2' : 'piece1';
+                                const otherPiece = myState[otherPieceKey];
+                                if (otherPiece) {
+                                    if ((otherPiece.x === x && otherPiece.y === y) || 
+                                        (otherPiece.type === 'bastion' && otherPiece.extraX === x && otherPiece.extraY === y)) {
+                                        isSwap = true;
+                                    }
+                                }
+                                
+                                if (isOccupiedByBlocked) {
+                                    // Block move (cannot step on enemies or own king)
+                                } else if ((movingPiece.type === 'bastion' || (otherPiece && otherPiece.type === 'bastion')) && isSwap) {
+                                    // Block swap
+                                } else {
+                                    cell.classList.add('highlight-inner');
+                                    cell.onclick = (e) => {
+                                        e.stopPropagation();
+                                        selectTargetGrid(offX, offY);
+                                        selectedPiece = null;
+                                    };
+                                }
                             }
                         }
                     }
@@ -1159,15 +1176,21 @@ function renderActionButtons() {
     }
     
     let buttonsHtml = '';
+    const myAp = myState.ap || 0;
+
+    // 新增空過 / 蓄力按鈕
+    buttonsHtml += `<button onclick="sendAction('PASS')" class="btn-charge" style="background: linear-gradient(135deg, #10b981, #059669); border-color: #047857; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);">🛡️ 空過 / 蓄力 (+2 AP)</button>`;
     
     const checkPieceButton = (pieceKey) => {
         const p = myState[pieceKey];
         if (!p) return;
         
         if (p.type === 'assault') {
-            buttonsHtml += `<button onclick="sendAction('CHARGE_${pieceKey}')" class="btn-charge">🔱 突擊兵(${getPieceLabelName(pieceKey)}) 衝鋒</button>`;
+            const disabledAttr = myAp < 3 ? 'disabled' : '';
+            buttonsHtml += `<button onclick="sendAction('CHARGE_${pieceKey}')" class="btn-charge" ${disabledAttr}>🔱 突擊兵(${getPieceLabelName(pieceKey)}) 衝鋒 (3 AP)</button>`;
         } else if (p.type === 'disrupter') {
-            buttonsHtml += `<button onclick="sendAction('DISRUPT_${pieceKey}')" class="btn-charge" style="background: #06b6d4; border-color: #0891b2;">🌀 干擾者(${getPieceLabelName(pieceKey)}) 干擾</button>`;
+            const disabledAttr = myAp < 2 ? 'disabled' : '';
+            buttonsHtml += `<button onclick="sendAction('DISRUPT_${pieceKey}')" class="btn-charge" style="background: #06b6d4; border-color: #0891b2;" ${disabledAttr}>🌀 干擾者(${getPieceLabelName(pieceKey)}) 干擾 (2 AP)</button>`;
         }
     };
     

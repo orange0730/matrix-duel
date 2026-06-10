@@ -135,6 +135,7 @@ function saveGameHistory(roomId, room, winnerKey, endReason) {
 // 行動有效性校驗
 function isValidAction(action) {
     if (!action) return false;
+    if (action === 'PASS') return true;
     if (typeof action === 'string') {
         if ([
             'MOVE_UP', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT',
@@ -198,12 +199,14 @@ function createInitialState(p1Pieces, p2Pieces) {
         p1: {
             king: { type: 'king', x: 4, y: 8 },
             piece1: createPieceObject(p1List[0], 3, 8, 1),
-            piece2: createPieceObject(p1List[1], 5, 8, 1)
+            piece2: createPieceObject(p1List[1], 5, 8, 1),
+            ap: 4
         },
         p2: {
             king: { type: 'king', x: 4, y: 0 },
             piece1: createPieceObject(p2List[0], 3, 0, 2),
-            piece2: createPieceObject(p2List[1], 5, 0, 2)
+            piece2: createPieceObject(p2List[1], 5, 0, 2),
+            ap: 4
         }
     };
 }
@@ -219,6 +222,28 @@ function validatePieces(pieces) {
         return ['assault', 'defense'];
     }
     return pieces;
+}
+
+function getActionCost(action, playerState) {
+    if (!action || action === 'PASS') return 0;
+    if (typeof action === 'string') {
+        if (action.startsWith('MOVE_')) return 2;
+        if (action.startsWith('CHARGE_') || action === 'CHARGE') return 3;
+        if (action.startsWith('DISRUPT_')) return 2;
+        return 0;
+    }
+    if (typeof action === 'object' && action.type === 'INNER') {
+        const { piece } = action.payload;
+        let pieceKey = piece;
+        if (piece === 'assault') pieceKey = 'piece1';
+        if (piece === 'defense') pieceKey = 'piece2';
+        const p = playerState[pieceKey];
+        if (p) {
+            if (p.type === 'assassin' || p.type === 'bastion') return 2;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 function getRandomAIPieces() {
@@ -710,6 +735,12 @@ io.on('connection', (socket) => {
         }
 
         const role = room.p1 === socket.id ? 'p1' : 'p2';
+        const playerState = room.gameState[role];
+        const cost = getActionCost(action, playerState);
+        if (playerState.ap < cost) {
+            socket.emit('errorMsg', `行動點數 (AP) 不足！需要 ${cost} AP，您當前只有 ${playerState.ap} AP。`);
+            return;
+        }
         room.choices[role] = action;
         
         // 電腦 AI 對戰特別處理
@@ -916,6 +947,24 @@ function resolveGameLogic(room) {
     let winnerKey = 'draw';
     let endReason = '';
 
+    // 扣除 AP
+    const p1Cost = getActionCost(act1, state.p1);
+    const p2Cost = getActionCost(act2, state.p2);
+    state.p1.ap = Math.max(0, (state.p1.ap || 0) - p1Cost);
+    state.p2.ap = Math.max(0, (state.p2.ap || 0) - p2Cost);
+
+    if (act1 === 'PASS') {
+        logs.push("藍方選擇空過並蓄力。");
+    } else if (act1 && p1Cost > 0) {
+        logs.push(`藍方執行行動消耗了 ${p1Cost} AP。`);
+    }
+
+    if (act2 === 'PASS') {
+        logs.push("紅方選擇空過並蓄力。");
+    } else if (act2 && p2Cost > 0) {
+        logs.push(`紅方執行行動消耗了 ${p2Cost} AP。`);
+    }
+
     // 保存 Phase 1 原本的狀態，以備變陣碰撞時還原
     const p1OrigInner = JSON.parse(JSON.stringify(state.p1));
     const p2OrigInner = JSON.parse(JSON.stringify(state.p2));
@@ -1106,6 +1155,11 @@ function resolveGameLogic(room) {
             winnerKey = 'draw';
             endReason = "雙方國王正面相撞";
         }
+    }
+
+    if (!gameOver) {
+        state.p1.ap = Math.min(10, (state.p1.ap || 0) + 2);
+        state.p2.ap = Math.min(10, (state.p2.ap || 0) + 2);
     }
 
     return { gameState: state, log: logs.join('\n'), gameOver, winnerKey, endReason };
@@ -1447,6 +1501,7 @@ function executeDisrupt(attacker, dx, dy, pState, oppState, isP2Attacker, logs, 
 function generateAIAction(room) {
     const p1 = room.gameState.p1;
     const p2 = room.gameState.p2;
+    const ap = p2.ap || 0;
 
     // 尋找某個玩家具備特定類型的棋子 key ('piece1' 或 'piece2')
     const findPieceKeyByType = (playerState, type) => {
@@ -1458,8 +1513,8 @@ function generateAIAction(room) {
     const p2AssaultKey = findPieceKeyByType(p2, 'assault');
     const p1AssaultKey = findPieceKeyByType(p1, 'assault');
 
-    // 1. 檢查 AI 是否能利用突擊兵斬首玩家國王
-    if (p2AssaultKey) {
+    // 1. 檢查 AI 是否能利用突擊兵斬首玩家國王 (需要 3 AP)
+    if (ap >= 3 && p2AssaultKey) {
         const attacker = p2[p2AssaultKey];
         let dx = attacker.x - p2.king.x;
         let dy = attacker.y - p2.king.y;
@@ -1468,7 +1523,7 @@ function generateAIAction(room) {
         }
     }
 
-    // 2. 檢查 AI 國王是否面臨玩家突擊兵的斬首威脅
+    // 2. 檢查 AI 國王是否面臨玩家突擊兵的斬首威脅 (需要 2 AP)
     let isThreatened = false;
     if (p1AssaultKey) {
         const attacker = p1[p1AssaultKey];
@@ -1477,7 +1532,7 @@ function generateAIAction(room) {
         isThreatened = checkChargeHit(attacker, dx, dy, p2.king, p2);
     }
 
-    if (isThreatened) {
+    if (isThreatened && ap >= 2) {
         // 面臨威脅：高機率發動大移動閃避
         const choices = ['MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_DOWN', 'MOVE_DOWN_LEFT', 'MOVE_DOWN_RIGHT'];
         return choices[Math.floor(Math.random() * choices.length)];
@@ -1488,22 +1543,22 @@ function generateAIAction(room) {
     
     // 3.1 嘗試衝鋒或干擾 (如果有相應兵種)
     if (rand < 0.25) {
-        if (p2AssaultKey) {
+        if (ap >= 3 && p2AssaultKey) {
             return `CHARGE_${p2AssaultKey}`;
         }
         const p2DisrupterKey = findPieceKeyByType(p2, 'disrupter');
-        if (p2DisrupterKey) {
+        if (ap >= 2 && p2DisrupterKey) {
             return `DISRUPT_${p2DisrupterKey}`;
         }
     }
     
-    // 3.2 大移動 (40% 機率)
-    if (rand < 0.65) {
+    // 3.2 大移動 (40% 機率，需要 2 AP)
+    if (rand < 0.65 && ap >= 2) {
         const moves = ['MOVE_UP', 'MOVE_UP', 'MOVE_UP_LEFT', 'MOVE_UP_RIGHT', 'MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_DOWN'];
         return moves[Math.floor(Math.random() * moves.length)];
     }
     
-    // 3.3 變陣 (35% 機率)
+    // 3.3 變陣 (35% 機率，需要 1-2 AP)
     const pieceKeys = [];
     if (p2.piece1) pieceKeys.push('piece1');
     if (p2.piece2) pieceKeys.push('piece2');
@@ -1511,24 +1566,26 @@ function generateAIAction(room) {
     if (pieceKeys.length > 0) {
         const chosenKey = pieceKeys[Math.floor(Math.random() * pieceKeys.length)];
         const piece = p2[chosenKey];
+        const cost = (piece.type === 'assassin' || piece.type === 'bastion') ? 2 : 1;
         
-        // 隨機選一個偏移量，刺客是 5x5，其他是 3x3
-        const range = piece.type === 'assassin' ? 2 : 1;
-        let offsets = [];
-        for (let x = -range; x <= range; x++) {
-            for (let y = -range; y <= range; y++) {
-                if (x === 0 && y === 0) continue;
-                offsets.push({ x, y });
+        if (ap >= cost) {
+            const range = piece.type === 'assassin' ? 2 : 1;
+            let offsets = [];
+            for (let x = -range; x <= range; x++) {
+                for (let y = -range; y <= range; y++) {
+                    if (x === 0 && y === 0) continue;
+                    offsets.push({ x, y });
+                }
             }
+            const targetOffset = offsets[Math.floor(Math.random() * offsets.length)];
+            return {
+                type: 'INNER',
+                payload: { piece: chosenKey, targetOffset }
+            };
         }
-        const targetOffset = offsets[Math.floor(Math.random() * offsets.length)];
-        return {
-            type: 'INNER',
-            payload: { piece: chosenKey, targetOffset }
-        };
     }
 
-    return 'MOVE_DOWN';
+    return 'PASS';
 }
 
 const PORT = process.env.PORT || 3000;
