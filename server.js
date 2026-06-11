@@ -79,7 +79,7 @@ function broadcastQueueStatus() {
         return {
             socketId: p.id,
             username: s?.user?.username || `訪客-${p.id.substring(0, 6)}`,
-            mmr: s?.user?.mmr || 1000,
+            mmr: s?.user?.mmr || 900,
             isGuest: s?.user?.isGuest !== false
         };
     });
@@ -105,6 +105,11 @@ function getActiveGamesList() {
 // 廣播活躍房間給大廳所有人
 function broadcastActiveGames() {
     io.emit('activeGamesUpdate', getActiveGamesList());
+}
+
+// 廣播在線人數給大廳所有人
+function broadcastOnlineCount() {
+    io.emit('onlineCountUpdate', io.engine.clientsCount);
 }
 
 // 儲存對局歷史
@@ -333,31 +338,36 @@ async function endGame(roomId, logMsg, endReason, winnerKey) {
         room.timerId = null;
     }
 
-    const result = {
-        gameState: room.gameState,
-        log: logMsg,
-        gameOver: true,
-        winnerKey: winnerKey,
-        endReason: endReason
-    };
-    io.to(roomId).emit('roundResolved', result);
-
     // 只有隨機匹配（matchmaking）模式會結算 MMR 積分與勝敗
     const isMatchmaking = roomId.startsWith('match_');
+    let p1MmrChange = 0;
+    let p2MmrChange = 0;
+
     if (isMatchmaking && room.p2) {
         const s1 = io.sockets.sockets.get(room.p1);
         const s2 = io.sockets.sockets.get(room.p2);
 
         if (s1 && s2 && s1.user.id !== s2.user.id) { // 防止與自己連線洗分
-            let p1Wins = 0, p1Losses = 0, p1MmrChange = 0;
-            let p2Wins = 0, p2Losses = 0, p2MmrChange = 0;
+            let p1Wins = 0, p1Losses = 0;
+            let p2Wins = 0, p2Losses = 0;
+
+            const r1 = s1.user.mmr || 900;
+            const r2 = s2.user.mmr || 900;
+
+            const expected1 = 1 / (1 + Math.pow(10, (r2 - r1) / 400));
+            const expected2 = 1 / (1 + Math.pow(10, (r1 - r2) / 400));
 
             if (winnerKey === 'p1') {
                 p1Wins = 1; p2Losses = 1;
-                p1MmrChange = 25; p2MmrChange = -25;
+                p1MmrChange = Math.max(2, Math.round(32 * (1 - expected1)));
+                p2MmrChange = Math.min(-2, Math.round(32 * (0 - expected2)));
             } else if (winnerKey === 'p2') {
                 p2Wins = 1; p1Losses = 1;
-                p2MmrChange = 25; p1MmrChange = -25;
+                p1MmrChange = Math.min(-2, Math.round(32 * (0 - expected1)));
+                p2MmrChange = Math.max(2, Math.round(32 * (1 - expected2)));
+            } else {
+                p1MmrChange = Math.round(32 * (0.5 - expected1));
+                p2MmrChange = Math.round(32 * (0.5 - expected2));
             }
 
             // 更新 s1 (藍方) 資料庫
@@ -414,6 +424,17 @@ async function endGame(roomId, logMsg, endReason, winnerKey) {
         }
     }
 
+    const result = {
+        gameState: room.gameState,
+        log: logMsg,
+        gameOver: true,
+        winnerKey: winnerKey,
+        endReason: endReason,
+        p1MmrChange,
+        p2MmrChange
+    };
+    io.to(roomId).emit('roundResolved', result);
+
     saveGameHistory(roomId, room, winnerKey, endReason);
     delete rooms[roomId];
     broadcastActiveGames();
@@ -430,7 +451,7 @@ io.use(async (socket, next) => {
         avatarUrl: '',
         wins: 0,
         losses: 0,
-        mmr: 1000,
+        mmr: 900,
         isGuest: true
     };
 
@@ -466,7 +487,7 @@ io.use(async (socket, next) => {
                         avatarUrl: user.user_metadata?.avatar_url || '',
                         wins: 0,
                         losses: 0,
-                        mmr: 1000,
+                        mmr: 900,
                         isGuest: false
                     };
                 }
@@ -483,6 +504,7 @@ io.use(async (socket, next) => {
 io.on('connection', (socket) => {
     console.log(`玩家連線: ${socket.id}`);
     broadcastQueueStatus();
+    broadcastOnlineCount();
     socket.emit('activeGamesUpdate', getActiveGamesList());
     socket.emit('historyUpdate', gameHistory);
     
@@ -666,7 +688,7 @@ io.on('connection', (socket) => {
                 opponent: {
                     username: s2?.user?.username || `訪客-${room.p2.substring(0, 6)}`,
                     avatarUrl: s2?.user?.avatarUrl || '',
-                    mmr: s2?.user?.mmr || 1000
+                    mmr: s2?.user?.mmr || 900
                 }
             });
             io.to(room.p2).emit('gameStart', { 
@@ -676,7 +698,7 @@ io.on('connection', (socket) => {
                 opponent: {
                     username: s1?.user?.username || `訪客-${room.p1.substring(0, 6)}`,
                     avatarUrl: s1?.user?.avatarUrl || '',
-                    mmr: s1?.user?.mmr || 1000
+                    mmr: s1?.user?.mmr || 900
                 }
             });
             
@@ -883,6 +905,7 @@ io.on('connection', (socket) => {
                 endGame(roomId, logMsg, endReason, winnerKey);
             }
         }
+        broadcastOnlineCount();
     });
 });
 
@@ -919,7 +942,7 @@ function startGame(p1Id, p2Id) {
         opponent: {
             username: s2?.user?.username || `訪客-${p2Id.substring(0, 6)}`,
             avatarUrl: s2?.user?.avatarUrl || '',
-            mmr: s2?.user?.mmr || 1000
+            mmr: s2?.user?.mmr || 900
         }
     });
     io.to(p2Id).emit('gameStart', { 
@@ -929,7 +952,7 @@ function startGame(p1Id, p2Id) {
         opponent: {
             username: s1?.user?.username || `訪客-${p1Id.substring(0, 6)}`,
             avatarUrl: s1?.user?.avatarUrl || '',
-            mmr: s1?.user?.mmr || 1000
+            mmr: s1?.user?.mmr || 900
         }
     });
     

@@ -604,6 +604,13 @@ function updateAuthUI(userProfile = null) {
 function bindSocketEvents() {
     if (!socket) return;
 
+    socket.on('onlineCountUpdate', (count) => {
+        const onlineCountEl = document.getElementById('online-count');
+        if (onlineCountEl) {
+            onlineCountEl.innerText = count;
+        }
+    });
+
     socket.on('queueStatusUpdate', (opponents) => {
         const listEl = document.getElementById('queue-list');
         listEl.innerHTML = '';
@@ -623,7 +630,7 @@ function bindSocketEvents() {
             item.className = 'queue-item';
             
             const guestLabel = p.isGuest ? ' (訪客)' : '';
-            item.innerText = `玩家 #${index + 1}: ${p.username}${guestLabel} (MMR: ${p.mmr})`;
+            item.innerText = `玩家 #${index + 1}: ${p.username}${guestLabel} (Elo: ${p.mmr})`;
             item.onclick = () => startMatchmaking(p.socketId);
             listEl.appendChild(item);
         });
@@ -663,12 +670,12 @@ function bindSocketEvents() {
         const p2AvatarEl = document.getElementById('vs-p2-avatar');
 
         const myName = currentUser ? currentUser.username : `訪客-${socket.id.substring(0, 6)}`;
-        const myMmr = currentUser ? currentUser.mmr : 1000;
+        const myMmr = currentUser ? currentUser.mmr : 900;
         const myAvatar = currentUser ? currentUser.avatarUrl : '';
 
         if (myRole === 'p1') {
             p1NameEl.innerText = myName;
-            p1MmrEl.innerText = `MMR: ${myMmr}`;
+            p1MmrEl.innerText = `Elo: ${myMmr}`;
             if (myAvatar) {
                 p1AvatarEl.src = myAvatar;
                 p1AvatarEl.style.display = 'inline-block';
@@ -677,7 +684,7 @@ function bindSocketEvents() {
             }
 
             p2NameEl.innerText = data.opponent.username;
-            p2MmrEl.innerText = `MMR: ${data.opponent.mmr}`;
+            p2MmrEl.innerText = `Elo: ${data.opponent.mmr}`;
             if (data.opponent.avatarUrl) {
                 p2AvatarEl.src = data.opponent.avatarUrl;
                 p2AvatarEl.style.display = 'inline-block';
@@ -686,7 +693,7 @@ function bindSocketEvents() {
             }
         } else {
             p2NameEl.innerText = myName;
-            p2MmrEl.innerText = `MMR: ${myMmr}`;
+            p2MmrEl.innerText = `Elo: ${myMmr}`;
             if (myAvatar) {
                 p2AvatarEl.src = myAvatar;
                 p2AvatarEl.style.display = 'inline-block';
@@ -695,7 +702,7 @@ function bindSocketEvents() {
             }
 
             p1NameEl.innerText = data.opponent.username;
-            p1MmrEl.innerText = `MMR: ${data.opponent.mmr}`;
+            p1MmrEl.innerText = `Elo: ${data.opponent.mmr}`;
             if (data.opponent.avatarUrl) {
                 p1AvatarEl.src = data.opponent.avatarUrl;
                 p1AvatarEl.style.display = 'inline-block';
@@ -738,7 +745,7 @@ function bindSocketEvents() {
             document.getElementById('action-status').style.color = '#ef4444';
             document.getElementById('action-buttons-group').style.display = 'none';
             // 彈出結算畫面
-            showGameOverModal(result.winnerKey, result.endReason, result.log);
+            showGameOverModal(result.winnerKey, result.endReason, result.log, result.p1MmrChange, result.p2MmrChange);
         } else {
             if (myRole === 'spectator') {
                 document.getElementById('action-status').innerText = '👀 觀戰中，等候玩家出牌...';
@@ -832,7 +839,7 @@ function bindSocketEvents() {
         listEl.innerHTML = '';
         
         if (!leaderboard || leaderboard.length === 0) {
-            listEl.innerHTML = '<div class="leaderboard-empty">目前沒有排行資料 (需玩家使用第三方登入以記錄積分)</div>';
+            listEl.innerHTML = '<div class="leaderboard-empty">目前沒有排行資料 (需玩家使用第三方登入以記錄 Elo 積分)</div>';
             return;
         }
         
@@ -865,7 +872,7 @@ function bindSocketEvents() {
                     <span class="leaderboard-name">${entry.username}</span>
                 </div>
                 <div class="leaderboard-right">
-                    <span class="leaderboard-mmr">${entry.mmr} MMR</span>
+                    <span class="leaderboard-mmr">${entry.mmr} Elo</span>
                     <span class="leaderboard-stats">${entry.wins}勝 / ${entry.losses}敗 (${rate}%)</span>
                 </div>
             `;
@@ -949,7 +956,7 @@ async function handleSession(session, event) {
             avatarUrl: profile?.avatar_url || userMetadata?.avatar_url || '',
             wins: profile?.wins || 0,
             losses: profile?.losses || 0,
-            mmr: profile?.mmr || 1000,
+            mmr: profile?.mmr || 900,
             isGuest: false
         };
         
@@ -1010,7 +1017,7 @@ function closeGameOverModal() {
     backToLobby();
 }
 
-function showGameOverModal(winnerKey, endReason, lastLog) {
+function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2MmrChange = 0) {
     const modal = document.getElementById('game-over-modal');
     const titleEl = document.getElementById('game-over-title');
     const bodyEl = document.getElementById('game-over-body');
@@ -1055,20 +1062,26 @@ function showGameOverModal(winnerKey, endReason, lastLog) {
         `;
     } else {
         let statsDetail = '';
+        const myMmrChange = myRole === 'p1' ? p1MmrChange : p2MmrChange;
+        
         if (outcome === 'victory') {
+            const displayMmr = myMmrChange >= 0 ? `+${myMmrChange}` : `${myMmrChange}`;
             statsDetail = `
                 <p>📈 <b>戰績更新：</b>勝場 +1</p>
-                ${(isMatchmaking && !isGuest) ? '<p>⚡ <b>MMR 積分：</b><span class="mmr-change-up">+25</span></p>' : '<p>💡 <b>模式說明：</b>非匹配模式或以訪客遊玩，不變動積分</p>'}
+                ${(isMatchmaking && !isGuest) ? `<p>⚡ <b>Elo 變動：</b><span class="mmr-change-up">${displayMmr}</span></p>` : '<p>💡 <b>模式說明：</b>非匹配模式或以訪客遊玩，不變動 Elo 積分</p>'}
             `;
         } else if (outcome === 'defeat') {
+            const displayMmr = myMmrChange >= 0 ? `+${myMmrChange}` : `${myMmrChange}`;
             statsDetail = `
                 <p>📉 <b>戰績更新：</b>敗場 +1</p>
-                ${(isMatchmaking && !isGuest) ? '<p>⚡ <b>MMR 積分：</b><span class="mmr-change-down">-25</span></p>' : '<p>💡 <b>模式說明：</b>非匹配模式或以訪客遊玩，不變動積分</p>'}
+                ${(isMatchmaking && !isGuest) ? `<p>⚡ <b>Elo 變動：</b><span class="mmr-change-down">${displayMmr}</span></p>` : '<p>💡 <b>模式說明：</b>非匹配模式或以訪客遊玩，不變動 Elo 積分</p>'}
             `;
         } else {
+            const displayMmr = myMmrChange > 0 ? `+${myMmrChange}` : (myMmrChange < 0 ? `${myMmrChange}` : '無變動');
+            const mmrClass = myMmrChange > 0 ? 'mmr-change-up' : (myMmrChange < 0 ? 'mmr-change-down' : '');
             statsDetail = `
                 <p>🤝 <b>戰績更新：</b>平手</p>
-                <p>⚡ <b>MMR 積分：</b>無變動</p>
+                <p>⚡ <b>Elo 變動：</b><span class="${mmrClass}">${displayMmr}</span></p>
             `;
         }
         

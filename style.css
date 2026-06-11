@@ -942,3 +942,38 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     margin-bottom: 4px;
     line-height: 1.4;
 }
+
+/* lobby header and online badge styles */
+.lobby-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #22223b;
+    padding-bottom: 12px;
+    margin-bottom: 20px;
+}
+.lobby-header-row h2 {
+    margin: 0;
+    font-size: 1.3rem;
+}
+.online-badge {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #10b981;
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(16, 185, 129, 0.25);
+    padding: 4px 10px;
+    border-radius: 9999px;
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.15);
+    animation: onlineGlow 2s infinite alternate;
+}
+@keyframes onlineGlow {
+    from {
+        box-shadow: 0 0 8px rgba(16, 185, 129, 0.1);
+        border-color: rgba(16, 185, 129, 0.2);
+    }
+    to {
+        box-shadow: 0 0 15px rgba(16, 185, 129, 0.35);
+        border-color: rgba(16, 185, 129, 0.5);
+    }
+}
