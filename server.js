@@ -1447,27 +1447,94 @@ function executeDisrupt(attacker, dx, dy, pState, oppState, isP2Attacker, logs, 
     }
 
     if (hitPieceKey === 'king') {
-        const emptySpaces = [];
+        const deltas = [];
         for (let ox = -1; ox <= 1; ox++) {
             for (let oy = -1; oy <= 1; oy++) {
                 if (ox === 0 && oy === 0) continue;
-                const tx = oppState.king.x + ox;
-                const ty = oppState.king.y + oy;
-                if (tx >= 0 && tx <= 8 && ty >= 0 && ty <= 8) {
-                    if (!isCellOccupied(tx, ty)) {
-                        emptySpaces.push({ x: tx, y: ty });
+                
+                let valid = true;
+                
+                // 1. 檢查國王新位置是否在邊界內
+                const nKx = oppState.king.x + ox;
+                const nKy = oppState.king.y + oy;
+                if (nKx < 0 || nKx > 8 || nKy < 0 || nKy > 8) valid = false;
+                
+                // 2. 檢查部隊1新位置是否在邊界內
+                let nP1x = null, nP1y = null;
+                if (oppState.piece1) {
+                    nP1x = oppState.piece1.x + ox;
+                    nP1y = oppState.piece1.y + oy;
+                    if (nP1x < 0 || nP1x > 8 || nP1y < 0 || nP1y > 8) valid = false;
+                    if (oppState.piece1.type === 'bastion') {
+                        const nP1ex = oppState.piece1.extraX + ox;
+                        const nP1ey = oppState.piece1.extraY + oy;
+                        if (nP1ex < 0 || nP1ex > 8 || nP1ey < 0 || nP1ey > 8) valid = false;
                     }
+                }
+                
+                // 3. 檢查部隊2新位置是否在邊界內
+                let nP2x = null, nP2y = null;
+                if (oppState.piece2) {
+                    nP2x = oppState.piece2.x + ox;
+                    nP2y = oppState.piece2.y + oy;
+                    if (nP2x < 0 || nP2x > 8 || nP2y < 0 || nP2y > 8) valid = false;
+                    if (oppState.piece2.type === 'bastion') {
+                        const nP2ex = oppState.piece2.extraX + ox;
+                        const nP2ey = oppState.piece2.extraY + oy;
+                        if (nP2ex < 0 || nP2ex > 8 || nP2ey < 0 || nP2ey > 8) valid = false;
+                    }
+                }
+                
+                if (!valid) continue;
+                
+                // 4. 檢查是否有與攻擊方 (pState) 棋子碰撞
+                const oppNewState = {
+                    king: { x: nKx, y: nKy },
+                    piece1: oppState.piece1 ? { ...oppState.piece1, x: nP1x, y: nP1y } : null,
+                    piece2: oppState.piece2 ? { ...oppState.piece2, x: nP2x, y: nP2y } : null
+                };
+                if (oppState.piece1 && oppState.piece1.type === 'bastion') {
+                    oppNewState.piece1.extraX = oppState.piece1.extraX + ox;
+                    oppNewState.piece1.extraY = oppState.piece1.extraY + oy;
+                }
+                if (oppState.piece2 && oppState.piece2.type === 'bastion') {
+                    oppNewState.piece2.extraX = oppState.piece2.extraX + ox;
+                    oppNewState.piece2.extraY = oppState.piece2.extraY + oy;
+                }
+                
+                if (hasCollision(oppNewState, pState)) {
+                    valid = false;
+                }
+                
+                if (valid) {
+                    deltas.push({ ox, oy, nKx, nKy });
                 }
             }
         }
 
-        if (emptySpaces.length > 0) {
-            const target = emptySpaces[Math.floor(Math.random() * emptySpaces.length)];
-            oppState.king.x = target.x;
-            oppState.king.y = target.y;
-            logs.push(`🌀 ${teamName}時空干擾者命中${oppTeamName}國王！時空扭曲使${oppTeamName}國王隨機傳送至 (${target.x}, ${target.y})。`);
+        if (deltas.length > 0) {
+            const target = deltas[Math.floor(Math.random() * deltas.length)];
+            oppState.king.x = target.nKx;
+            oppState.king.y = target.nKy;
+            if (oppState.piece1) {
+                oppState.piece1.x += target.ox;
+                oppState.piece1.y += target.oy;
+                if (oppState.piece1.type === 'bastion') {
+                    oppState.piece1.extraX += target.ox;
+                    oppState.piece1.extraY += target.oy;
+                }
+            }
+            if (oppState.piece2) {
+                oppState.piece2.x += target.ox;
+                oppState.piece2.y += target.oy;
+                if (oppState.piece2.type === 'bastion') {
+                    oppState.piece2.extraX += target.ox;
+                    oppState.piece2.extraY += target.oy;
+                }
+            }
+            logs.push(`🌀 ${teamName}時空干擾者命中${oppTeamName}國王！時空扭曲使${oppTeamName}國王與其方陣整體隨機傳送至新位置（偏移 ${target.ox}, ${target.oy}）。`);
         } else {
-            logs.push(`🌀 ${teamName}時空干擾者命中${oppTeamName}國王！但周圍已無空格可位移，傳送失效。`);
+            logs.push(`🌀 ${teamName}時空干擾者命中${oppTeamName}國王！但方陣周圍已無足夠空間可位移，傳送失效。`);
         }
     } else {
         const pieceToTeleport = oppState[hitPieceKey];
