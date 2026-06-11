@@ -581,7 +581,8 @@ async function logout() {
 function updateAuthUI(userProfile = null) {
     const loggedOutEl = document.getElementById('auth-logged-out');
     const loggedInEl = document.getElementById('auth-logged-in');
-    const friendsBoardEl = document.getElementById('friends-board');
+    const friendsLoggedInEl = document.getElementById('friends-board-logged-in');
+    const friendsLoggedOutEl = document.getElementById('friends-board-logged-out');
     
     if (userProfile) {
         loggedOutEl.style.display = 'none';
@@ -597,22 +598,26 @@ function updateAuthUI(userProfile = null) {
         const rate = total > 0 ? Math.round((userProfile.wins / total) * 100) : 0;
         document.getElementById('user-rate').innerText = rate + "%";
         
-        if (friendsBoardEl) {
-            friendsBoardEl.style.display = 'block';
-            fetchFriendList();
-            fetchFriendRequests();
-        }
+        if (friendsLoggedInEl) friendsLoggedInEl.style.display = 'block';
+        if (friendsLoggedOutEl) friendsLoggedOutEl.style.display = 'none';
+        
+        fetchFriendList();
+        fetchFriendRequests();
     } else {
         loggedOutEl.style.display = 'block';
         loggedInEl.style.display = 'none';
-        if (friendsBoardEl) {
-            friendsBoardEl.style.display = 'none';
-        }
+        if (friendsLoggedInEl) friendsLoggedInEl.style.display = 'none';
+        if (friendsLoggedOutEl) friendsLoggedOutEl.style.display = 'block';
     }
 }
 
 function bindSocketEvents() {
     if (!socket) return;
+
+    socket.on('connect', () => {
+        fetchFriendList();
+        fetchFriendRequests();
+    });
 
     socket.on('onlineCountUpdate', (count) => {
         const onlineCountEl = document.getElementById('online-count');

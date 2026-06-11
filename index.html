@@ -103,38 +103,51 @@
             </div>
             <p id="lobby-status" class="status-msg"></p>
 
-            <!-- 好友系統面板 (僅於登入狀態顯示) -->
-            <div id="friends-board" class="friends-board" style="display: none;">
-                <div class="friends-header">
-                    <h3>🤝 好友系統</h3>
-                    <div class="friends-tabs">
-                        <button onclick="switchFriendsTab('list')" class="friend-tab-btn active-tab" id="tab-friend-list">好友名單</button>
-                        <button onclick="switchFriendsTab('add')" class="friend-tab-btn" id="tab-friend-add">新增好友</button>
-                        <button onclick="switchFriendsTab('requests')" class="friend-tab-btn" id="tab-friend-requests">好友邀請 <span id="friend-req-count" class="req-count-badge" style="display: none;">0</span></button>
+            <!-- 好友系統面板 -->
+            <div id="friends-board" class="friends-board">
+                <!-- 已登入好友系統 -->
+                <div id="friends-board-logged-in" style="display: none;">
+                    <div class="friends-header">
+                        <h3>🤝 好友系統</h3>
+                        <div class="friends-tabs">
+                            <button onclick="switchFriendsTab('list')" class="friend-tab-btn active-tab" id="tab-friend-list">好友名單</button>
+                            <button onclick="switchFriendsTab('add')" class="friend-tab-btn" id="tab-friend-add">新增好友</button>
+                            <button onclick="switchFriendsTab('requests')" class="friend-tab-btn" id="tab-friend-requests">好友邀請 <span id="friend-req-count" class="req-count-badge" style="display: none;">0</span></button>
+                        </div>
+                    </div>
+
+                    <!-- 分頁1：好友列表 -->
+                    <div id="friend-tab-content-list" class="friend-tab-content">
+                        <div id="friend-list-container" class="friend-list-container">
+                            <div class="friend-empty">目前沒有好友</div>
+                        </div>
+                    </div>
+
+                    <!-- 分頁2：搜尋與新增好友 -->
+                    <div id="friend-tab-content-add" class="friend-tab-content" style="display: none;">
+                        <div class="friend-search-form">
+                            <input type="text" id="friend-search-input" placeholder="輸入好友玩家名稱">
+                            <button onclick="sendFriendRequest()" class="search-btn">送出邀請</button>
+                        </div>
+                        <p id="friend-search-status" class="friend-status-text"></p>
+                    </div>
+
+                    <!-- 分頁3：待處理邀請 -->
+                    <div id="friend-tab-content-requests" class="friend-tab-content" style="display: none;">
+                        <div id="friend-requests-container" class="friend-list-container">
+                            <div class="friend-empty">目前沒有待處理的好友邀請</div>
+                        </div>
                     </div>
                 </div>
 
-                <!-- 分頁1：好友列表 -->
-                <div id="friend-tab-content-list" class="friend-tab-content">
-                    <div id="friend-list-container" class="friend-list-container">
-                        <div class="friend-empty">目前沒有好友</div>
+                <!-- 未登入提示 -->
+                <div id="friends-board-logged-out" style="display: block;">
+                    <div class="friends-header" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0;">
+                        <h3>🤝 好友系統</h3>
                     </div>
-                </div>
-
-                <!-- 分頁2：搜尋與新增好友 -->
-                <div id="friend-tab-content-add" class="friend-tab-content" style="display: none;">
-                    <div class="friend-search-form">
-                        <input type="text" id="friend-search-input" placeholder="輸入好友玩家名稱">
-                        <button onclick="sendFriendRequest()" class="search-btn">送出邀請</button>
-                    </div>
-                    <p id="friend-search-status" class="friend-status-text"></p>
-                </div>
-
-                <!-- 分頁3：待處理邀請 -->
-                <div id="friend-tab-content-requests" class="friend-tab-content" style="display: none;">
-                    <div id="friend-requests-container" class="friend-list-container">
-                        <div class="friend-empty">目前沒有待處理的好友邀請</div>
-                    </div>
+                    <p style="font-size: 0.8rem; color: #64748b; text-align: center; margin: 10px 0 5px 0;">
+                        🔒 請先登入 Google 或 Discord 帳號以啟用即時好友與邀請對戰功能！
+                    </p>
                 </div>
             </div>
 
