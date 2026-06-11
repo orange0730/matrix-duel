@@ -16,7 +16,7 @@
     </div>
 
     <div class="game-container">
-        <h1>MATRIX DUEL <span class="version-badge">v1.01</span></h1>
+        <h1>MATRIX DUEL <span class="version-badge">v1.02</span></h1>
         
         <div id="lobby" class="panel">
             <div class="lobby-header-row">
@@ -103,6 +103,41 @@
             </div>
             <p id="lobby-status" class="status-msg"></p>
 
+            <!-- 好友系統面板 (僅於登入狀態顯示) -->
+            <div id="friends-board" class="friends-board" style="display: none;">
+                <div class="friends-header">
+                    <h3>🤝 好友系統</h3>
+                    <div class="friends-tabs">
+                        <button onclick="switchFriendsTab('list')" class="friend-tab-btn active-tab" id="tab-friend-list">好友名單</button>
+                        <button onclick="switchFriendsTab('add')" class="friend-tab-btn" id="tab-friend-add">新增好友</button>
+                        <button onclick="switchFriendsTab('requests')" class="friend-tab-btn" id="tab-friend-requests">好友邀請 <span id="friend-req-count" class="req-count-badge" style="display: none;">0</span></button>
+                    </div>
+                </div>
+
+                <!-- 分頁1：好友列表 -->
+                <div id="friend-tab-content-list" class="friend-tab-content">
+                    <div id="friend-list-container" class="friend-list-container">
+                        <div class="friend-empty">目前沒有好友</div>
+                    </div>
+                </div>
+
+                <!-- 分頁2：搜尋與新增好友 -->
+                <div id="friend-tab-content-add" class="friend-tab-content" style="display: none;">
+                    <div class="friend-search-form">
+                        <input type="text" id="friend-search-input" placeholder="輸入好友玩家名稱">
+                        <button onclick="sendFriendRequest()" class="search-btn">送出邀請</button>
+                    </div>
+                    <p id="friend-search-status" class="friend-status-text"></p>
+                </div>
+
+                <!-- 分頁3：待處理邀請 -->
+                <div id="friend-tab-content-requests" class="friend-tab-content" style="display: none;">
+                    <div id="friend-requests-container" class="friend-list-container">
+                        <div class="friend-empty">目前沒有待處理的好友邀請</div>
+                    </div>
+                </div>
+            </div>
+
             <div class="active-games-board">
                 <h3>⚔️ 進行中的對局 (點擊觀戰)</h3>
                 <div id="active-games-list" class="active-games-list">
@@ -128,7 +163,17 @@
                 <h3>📢 歷次更新改動 (Changelog)</h3>
                 <div class="changelog-list">
                     <div class="changelog-item">
-                        <span class="changelog-version">v1.01 (當前版本)</span>
+                        <span class="changelog-version">v1.02 (當前版本)</span>
+                        <span class="changelog-date">2026-06-11</span>
+                        <ul>
+                            <li><strong>🤝 即時好友系統實作</strong>：新增完整的好友系統。支援以用戶名搜尋並發送好友申請、待確認邀請通知紅點、以及刪除好友。</li>
+                            <li><strong>🟢 好友狀態與在線人數</strong>：好友列表中支援動態同步好友的最新狀態（在線中 🟢、離線中 🔴、排隊中 🟡、對局中 ⚔️）。主頁大廳可看到當前線上人數。</li>
+                            <li><strong>⚔️ 好友直接對戰邀請</strong>：可點擊好友名單中的「邀請對決」按鈕發送直接對戰邀請，受邀者將彈出 15 秒倒數限時回應視窗，接受後直接開啟私房對戰。</li>
+                            <li><strong>⚡ 積分機制 Elo 重構</strong>：重置所有積分為初始 Elo (900)，前三名重置為 Elo (1000)，並實作動態積分加扣機制（根據對手積分差動態調整）。</li>
+                        </ul>
+                    </div>
+                    <div class="changelog-item">
+                        <span class="changelog-version">v1.01</span>
                         <span class="changelog-date">2026-06-10</span>
                         <ul>
                             <li><strong>全新兵種登場</strong>：新增「影曜刺客 (Assassin)」、「鋼鐵堡壘 (Bastion)」、「時空干擾者 (Disrupter)」。</li>
@@ -283,6 +328,24 @@
                 </div>
             </div>
             <button onclick="toggleRules(false)" class="close-modal-btn">我瞭解了</button>
+        </div>
+    </div>
+
+    <!-- 好友對局邀請彈窗 -->
+    <div id="friend-invite-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content invite-modal-content" style="max-width: 380px;">
+            <h2 style="color: #fbbf24; text-align: center; margin-top: 0; font-size: 1.25rem;">⚔️ 收到對決邀請！</h2>
+            <div class="modal-body" style="text-align: center; font-size: 0.95rem; margin: 15px 0;">
+                <p>玩家 <b id="invite-sender-name" style="color: #ef4444; font-size: 1.1rem;">-</b> 邀請您進行陣列對決！</p>
+                <div class="invite-countdown-wrapper" style="height: 6px; background-color: #07070c; border-radius: 3px; overflow: hidden; margin: 15px 0 5px 0;">
+                    <div class="invite-countdown-bar" id="invite-countdown-bar" style="height: 100%; width: 100%; background-color: #eab308; transition: width 0.1s linear;"></div>
+                </div>
+                <p style="font-size: 0.8rem; color: #64748b; margin: 5px 0 0 0;">剩餘回應時間：<span id="invite-countdown-text">15</span> 秒</p>
+            </div>
+            <div class="invite-modal-actions" style="display: flex; gap: 10px; margin-top: 15px;">
+                <button onclick="respondFriendInvite(true)" class="accept-invite-btn" style="flex: 1; background: #10b981; padding: 10px; border-radius: 6px;">接受 ⚔️</button>
+                <button onclick="respondFriendInvite(false)" class="decline-invite-btn" style="flex: 1; background: #ef4444; padding: 10px; border-radius: 6px;">拒絕 ❌</button>
+            </div>
         </div>
     </div>
 

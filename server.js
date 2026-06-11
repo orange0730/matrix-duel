@@ -71,6 +71,7 @@ try {
 
 let matchmakingQueue = []; // 元素為 { id: socket.id, time: Date.now() }
 let rooms = {};
+let onlineUsers = {}; // 對照 userId -> socket.id
 
 // 廣播目前的排隊狀況給大廳所有人
 function broadcastQueueStatus() {
@@ -110,6 +111,34 @@ function broadcastActiveGames() {
 // 廣播在線人數給大廳所有人
 function broadcastOnlineCount() {
     io.emit('onlineCountUpdate', io.engine.clientsCount);
+}
+
+// 廣播好友自己現在是在線/離線狀態
+async function notifyFriendsStatus(userId, isOnline) {
+    if (!supabase) return;
+    try {
+        // 查詢所有已確認的好友
+        const { data, error } = await supabase
+            .from('friends')
+            .select('user_id, friend_id')
+            .eq('status', 'accepted')
+            .or(`user_id.eq.${userId},friend_id.eq.${userId}`);
+        
+        if (error || !data) return;
+        
+        data.forEach(rel => {
+            const friendId = rel.user_id === userId ? rel.friend_id : rel.user_id;
+            const friendSocketId = onlineUsers[friendId];
+            if (friendSocketId) {
+                io.to(friendSocketId).emit('friendStatusUpdate', {
+                    userId: userId,
+                    isOnline: isOnline
+                });
+            }
+        });
+    } catch (err) {
+        console.error("廣播好友狀態失敗:", err);
+    }
 }
 
 // 儲存對局歷史
@@ -505,6 +534,12 @@ io.on('connection', (socket) => {
     console.log(`玩家連線: ${socket.id}`);
     broadcastQueueStatus();
     broadcastOnlineCount();
+    
+    if (socket.user && !socket.user.isGuest) {
+        onlineUsers[socket.user.id] = socket.id;
+        notifyFriendsStatus(socket.user.id, true);
+    }
+
     socket.emit('activeGamesUpdate', getActiveGamesList());
     socket.emit('historyUpdate', gameHistory);
     
@@ -516,6 +551,372 @@ io.on('connection', (socket) => {
     socket.on('requestLeaderboard', async () => {
         const leaderboard = await getLeaderboard();
         socket.emit('leaderboardUpdate', leaderboard);
+    });
+
+    // ---- 00. 好友系統事件 ----
+    socket.on('friendRequestSend', async ({ targetUsername }) => {
+        if (!socket.user || socket.user.isGuest) {
+            socket.emit('friendError', '請先登入後再進行此操作！');
+            return;
+        }
+        if (!supabase) return;
+        
+        try {
+            const { data: targetProfile, error: targetError } = await supabase
+                .from('profiles')
+                .select('id, username')
+                .eq('username', targetUsername)
+                .maybeSingle();
+            
+            if (targetError || !targetProfile) {
+                socket.emit('friendError', `找不到名為 "${targetUsername}" 的玩家！`);
+                return;
+            }
+            
+            if (targetProfile.id === socket.user.id) {
+                socket.emit('friendError', '不能加自己為好友！');
+                return;
+            }
+            
+            const { data: existing, error: existError } = await supabase
+                .from('friends')
+                .select('*')
+                .or(`and(user_id.eq.${socket.user.id},friend_id.eq.${targetProfile.id}),and(user_id.eq.${targetProfile.id},friend_id.eq.${socket.user.id})`)
+                .maybeSingle();
+            
+            if (existing) {
+                if (existing.status === 'accepted') {
+                    socket.emit('friendError', '你們已經是好友了！');
+                } else {
+                    socket.emit('friendError', '已有待處理的好友申請！');
+                }
+                return;
+            }
+            
+            const { error: insertError } = await supabase
+                .from('friends')
+                .insert({
+                    user_id: socket.user.id,
+                    friend_id: targetProfile.id,
+                    status: 'pending'
+                });
+            
+            if (insertError) {
+                socket.emit('friendError', '發送好友邀請失敗，請重試！');
+                return;
+            }
+            
+            socket.emit('friendSuccess', `已向 "${targetUsername}" 發送好友邀請！`);
+            
+            const targetSocketId = onlineUsers[targetProfile.id];
+            if (targetSocketId) {
+                io.to(targetSocketId).emit('friendRequestReceived', {
+                    senderId: socket.user.id,
+                    senderName: socket.user.username
+                });
+            }
+        } catch (err) {
+            console.error("發送好友申請異常:", err);
+            socket.emit('friendError', '伺服器內部錯誤！');
+        }
+    });
+
+    socket.on('friendRequestList', async () => {
+        if (!socket.user || socket.user.isGuest) return;
+        if (!supabase) return;
+        
+        try {
+            const { data: requestsData, error } = await supabase
+                .from('friends')
+                .select('id, user_id')
+                .eq('friend_id', socket.user.id)
+                .eq('status', 'pending');
+            
+            if (error || !requestsData) {
+                socket.emit('friendRequestListUpdate', []);
+                return;
+            }
+            
+            if (requestsData.length === 0) {
+                socket.emit('friendRequestListUpdate', []);
+                return;
+            }
+            
+            const senderIds = requestsData.map(r => r.user_id);
+            const { data: profiles, error: profileError } = await supabase
+                .from('profiles')
+                .select('id, username')
+                .in('id', senderIds);
+            
+            const nameMap = {};
+            if (profiles) {
+                profiles.forEach(p => {
+                    nameMap[p.id] = p.username;
+                });
+            }
+            
+            const requests = requestsData.map(r => ({
+                requestId: r.id,
+                senderId: r.user_id,
+                senderName: nameMap[r.user_id] || '未知玩家'
+            }));
+            
+            socket.emit('friendRequestListUpdate', requests);
+        } catch (err) {
+            console.error("獲取好友請求列表異常:", err);
+        }
+    });
+
+    socket.on('friendRequestRespond', async ({ requestId, accept }) => {
+        if (!socket.user || socket.user.isGuest) return;
+        if (!supabase) return;
+        
+        try {
+            const { data: req, error: findError } = await supabase
+                .from('friends')
+                .select('*')
+                .eq('id', requestId)
+                .eq('friend_id', socket.user.id)
+                .maybeSingle();
+            
+            if (findError || !req) {
+                socket.emit('friendError', '找不到該好友邀請！');
+                return;
+            }
+            
+            if (accept) {
+                const { error: updateError } = await supabase
+                    .from('friends')
+                    .update({ status: 'accepted' })
+                    .eq('id', requestId);
+                
+                if (updateError) {
+                    socket.emit('friendError', '接受好友邀請失敗，請重試！');
+                    return;
+                }
+                
+                socket.emit('friendSuccess', '已成功加為好友！');
+                
+                const senderSocketId = onlineUsers[req.user_id];
+                if (senderSocketId) {
+                    io.to(senderSocketId).emit('friendRequestAccepted', {
+                        friendId: socket.user.id,
+                        friendName: socket.user.username
+                    });
+                }
+            } else {
+                await supabase
+                    .from('friends')
+                    .delete()
+                    .eq('id', requestId);
+                
+                socket.emit('friendSuccess', '已拒絕好友申請。');
+            }
+            
+            socket.emit('friendRequestListRefresh');
+            socket.emit('friendListRefresh');
+            
+            const senderSocketId = onlineUsers[req.user_id];
+            if (senderSocketId) {
+                io.to(senderSocketId).emit('friendListRefresh');
+            }
+        } catch (err) {
+            console.error("處理好友請求異常:", err);
+        }
+    });
+
+    socket.on('friendListFetch', async () => {
+        if (!socket.user || socket.user.isGuest) return;
+        if (!supabase) return;
+        
+        try {
+            const { data: friendships, error } = await supabase
+                .from('friends')
+                .select('user_id, friend_id')
+                .eq('status', 'accepted')
+                .or(`user_id.eq.${socket.user.id},friend_id.eq.${socket.user.id}`);
+            
+            if (error || !friendships) {
+                socket.emit('friendListUpdate', []);
+                return;
+            }
+            
+            if (friendships.length === 0) {
+                socket.emit('friendListUpdate', []);
+                return;
+            }
+            
+            const friendIds = friendships.map(f => f.user_id === socket.user.id ? f.friend_id : f.user_id);
+            const { data: profiles, error: profileError } = await supabase
+                .from('profiles')
+                .select('id, username, mmr, wins, losses, avatar_url')
+                .in('id', friendIds);
+            
+            const friends = [];
+            if (profiles) {
+                profiles.forEach(p => {
+                    const isOnline = !!onlineUsers[p.id];
+                    let currentStatus = 'offline';
+                    if (isOnline) {
+                        currentStatus = 'online';
+                        const fSocketId = onlineUsers[p.id];
+                        const isInQueue = matchmakingQueue.some(q => q.id === fSocketId);
+                        if (isInQueue) {
+                            currentStatus = 'queueing';
+                        } else {
+                            for (const roomId in rooms) {
+                                if (rooms[roomId].p1 === fSocketId || rooms[roomId].p2 === fSocketId) {
+                                    currentStatus = 'in-game';
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    friends.push({
+                        id: p.id,
+                        username: p.username,
+                        elo: p.mmr,
+                        wins: p.wins,
+                        losses: p.losses,
+                        avatarUrl: p.avatar_url,
+                        status: currentStatus
+                    });
+                });
+            }
+            
+            socket.emit('friendListUpdate', friends);
+        } catch (err) {
+            console.error("獲取好友名單異常:", err);
+        }
+    });
+
+    socket.on('friendDelete', async ({ friendId }) => {
+        if (!socket.user || socket.user.isGuest) return;
+        if (!supabase) return;
+        
+        try {
+            await supabase
+                .from('friends')
+                .delete()
+                .or(`and(user_id.eq.${socket.user.id},friend_id.eq.${friendId}),and(friend_id.eq.${socket.user.id},friend_id.eq.${friendId})`);
+            
+            socket.emit('friendSuccess', '已刪除好友。');
+            socket.emit('friendListFetch');
+            
+            const friendSocketId = onlineUsers[friendId];
+            if (friendSocketId) {
+                io.to(friendSocketId).emit('friendListRefresh');
+            }
+        } catch (err) {
+            console.error("刪除好友異常:", err);
+        }
+    });
+
+    socket.on('friendGameInviteSend', ({ friendId, pieces }) => {
+        if (!socket.user || socket.user.isGuest) return;
+        
+        const friendSocketId = onlineUsers[friendId];
+        if (!friendSocketId) {
+            socket.emit('friendError', '好友目前已離線！');
+            return;
+        }
+        
+        for (const rId in rooms) {
+            if (rooms[rId].p1 === socket.id || rooms[rId].p2 === socket.id) {
+                socket.emit('friendError', '您已在對局中，請先完成對局！');
+                return;
+            }
+        }
+        
+        for (const rId in rooms) {
+            if (rooms[rId].p1 === friendSocketId || rooms[rId].p2 === friendSocketId) {
+                socket.emit('friendError', '該好友正在進行對局，目前無法接受邀請！');
+                return;
+            }
+        }
+        
+        // 保存發送者的選用兵種
+        socket.selectedPieces = pieces;
+        
+        io.to(friendSocketId).emit('friendGameInviteReceived', {
+            senderId: socket.user.id,
+            senderName: socket.user.username,
+            senderSocketId: socket.id
+        });
+        
+        socket.emit('friendSuccess', '對局邀請已發送，等待好友回應...');
+    });
+
+    socket.on('friendGameInviteRespond', ({ senderSocketId, accept, pieces }) => {
+        const senderSocket = io.sockets.sockets.get(senderSocketId);
+        if (!senderSocket) {
+            socket.emit('friendError', '發起邀請的玩家已中斷連線！');
+            return;
+        }
+        
+        if (accept) {
+            for (const rId in rooms) {
+                if (rooms[rId].p1 === socket.id || rooms[rId].p2 === socket.id ||
+                    rooms[rId].p1 === senderSocketId || rooms[rId].p2 === senderSocketId) {
+                    socket.emit('friendError', '對局已存在或雙方已有成員在遊戲中！');
+                    senderSocket.emit('friendError', '對方接受了邀請，但因有成員進入了其他對局而無法開始！');
+                    return;
+                }
+            }
+            
+            // 保存接受者的選用兵種
+            socket.selectedPieces = pieces;
+            
+            const roomIdPrivate = `private_${Date.now()}`;
+            senderSocket.join(roomIdPrivate);
+            socket.join(roomIdPrivate);
+            
+            rooms[roomIdPrivate] = {
+                p1: senderSocketId,
+                p2: socket.id,
+                p1Name: senderSocket.user?.username || `訪客-${senderSocketId.substring(0, 6)}`,
+                p2Name: socket.user?.username || `訪客-${socket.id.substring(0, 6)}`,
+                choices: { p1: null, p2: null },
+                gameState: createInitialState(['assault', 'defense'], ['assault', 'defense']),
+                spectators: [],
+                roundsCount: 0,
+                battleLogs: [],
+                timerId: null,
+                endTime: null
+            };
+            
+            const p1Pieces = validatePieces(senderSocket.selectedPieces);
+            const p2Pieces = validatePieces(socket.selectedPieces);
+            rooms[roomIdPrivate].gameState = createInitialState(p1Pieces, p2Pieces);
+            
+            io.to(senderSocketId).emit('gameStart', {
+                roomId: roomIdPrivate,
+                role: 'p1',
+                state: rooms[roomIdPrivate].gameState,
+                opponent: {
+                    username: socket.user?.username || `訪客-${socket.id.substring(0, 6)}`,
+                    avatarUrl: socket.user?.avatarUrl || '',
+                    mmr: socket.user?.mmr || 900
+                }
+            });
+            io.to(socket.id).emit('gameStart', {
+                roomId: roomIdPrivate,
+                role: 'p2',
+                state: rooms[roomIdPrivate].gameState,
+                opponent: {
+                    username: senderSocket.user?.username || `訪客-${senderSocketId.substring(0, 6)}`,
+                    avatarUrl: senderSocket.user?.avatarUrl || '',
+                    mmr: senderSocket.user?.mmr || 900
+                }
+            });
+            
+            broadcastActiveGames();
+            startRoomTimer(roomIdPrivate);
+        } else {
+            senderSocket.emit('friendInviteDeclined', {
+                friendName: socket.user?.username || '好友'
+            });
+        }
     });
 
     // ---- 0. 電腦 AI 對戰 ----

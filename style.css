@@ -977,3 +977,191 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
         border-color: rgba(16, 185, 129, 0.5);
     }
 }
+
+/* ==========================================
+   好友系統樣式 (Friend System Styles)
+   ========================================== */
+.friends-board {
+    margin-top: 20px;
+    background: #07070c;
+    padding: 15px;
+    border-radius: 8px;
+    border: 1px solid #22223b;
+    text-align: left;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+}
+.friends-header {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border-bottom: 1px solid #22223b;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+}
+.friends-header h3 {
+    margin: 0;
+    font-size: 0.95rem;
+    color: #e2e8f0;
+}
+.friends-tabs {
+    display: flex;
+    gap: 8px;
+}
+.friend-tab-btn {
+    flex: 1;
+    background: #131322;
+    border: 1px solid #22223b;
+    padding: 6px 4px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    border-radius: 6px;
+    cursor: pointer;
+    text-align: center;
+    color: #94a3b8;
+    transition: all 0.2s ease;
+}
+.friend-tab-btn:hover {
+    background: #1c1c2e;
+    color: #ffffff;
+}
+.friend-tab-btn.active-tab {
+    background: #2563eb;
+    color: #ffffff;
+    border-color: #3b82f6;
+    box-shadow: 0 0 10px rgba(59, 130, 246, 0.3);
+}
+.req-count-badge {
+    background: #ef4444;
+    color: white;
+    font-size: 0.65rem;
+    font-weight: bold;
+    padding: 1px 5px;
+    border-radius: 999px;
+    margin-left: 2px;
+}
+.friend-tab-content {
+    min-height: 80px;
+}
+.friend-list-container {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 250px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+.friend-item, .friend-req-item {
+    background: #131322;
+    padding: 10px 12px;
+    border-radius: 6px;
+    border: 1px solid #22223b;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    transition: all 0.2s;
+}
+.friend-item:hover, .friend-req-item:hover {
+    border-color: #3f3f56;
+    background: #1c1c2e;
+}
+.friend-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.friend-name-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.friend-username {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #f1f5f9;
+}
+.friend-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+}
+.friend-status-dot.online { background-color: #10b981; box-shadow: 0 0 6px #10b981; }
+.friend-status-dot.offline { background-color: #4b5563; }
+.friend-status-dot.in-game { background-color: #ef4444; box-shadow: 0 0 6px #ef4444; }
+.friend-status-dot.queueing { background-color: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
+
+.friend-stats-row {
+    font-size: 0.7rem;
+    color: #64748b;
+}
+.friend-actions, .friend-req-actions {
+    display: flex;
+    gap: 6px;
+}
+.friend-btn {
+    padding: 4px 8px;
+    font-size: 0.7rem;
+    font-weight: normal;
+    border-radius: 4px;
+    cursor: pointer;
+    border: none;
+    transition: background-color 0.2s;
+}
+.invite-btn { background-color: #059669; color: white; }
+.invite-btn:hover { background-color: #10b981; }
+.delete-btn { background-color: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); color: #f87171; }
+.delete-btn:hover { background-color: #ef4444; color: white; }
+.accept-btn { background-color: #10b981; color: white; }
+.reject-btn { background-color: #ef4444; color: white; }
+
+.friend-empty {
+    font-size: 0.8rem;
+    color: #4b5563;
+    text-align: center;
+    padding: 20px 0;
+}
+.friend-search-form {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.friend-search-form input {
+    flex: 1;
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid #22223b;
+    background: #080811;
+    color: white;
+    font-size: 0.85rem;
+}
+.friend-search-form input:focus {
+    border-color: #3b82f6;
+    outline: none;
+}
+.friend-search-form .search-btn {
+    background: #2563eb;
+    padding: 8px 16px;
+    font-size: 0.8rem;
+    border-radius: 6px;
+    font-weight: 600;
+}
+.friend-status-text {
+    font-size: 0.75rem;
+    margin: 5px 0 0 0;
+    min-height: 15px;
+}
+
+/* 對決邀請彈窗倒數計時 */
+.invite-countdown-wrapper {
+    height: 6px;
+    background-color: #07070c;
+    border-radius: 3px;
+    overflow: hidden;
+    margin: 15px 0 5px 0;
+}
+.invite-countdown-bar {
+    height: 100%;
+    width: 100%;
+    background-color: #eab308;
+    transition: width 0.1s linear;
+}

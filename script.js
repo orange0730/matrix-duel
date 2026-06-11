@@ -581,6 +581,7 @@ async function logout() {
 function updateAuthUI(userProfile = null) {
     const loggedOutEl = document.getElementById('auth-logged-out');
     const loggedInEl = document.getElementById('auth-logged-in');
+    const friendsBoardEl = document.getElementById('friends-board');
     
     if (userProfile) {
         loggedOutEl.style.display = 'none';
@@ -595,9 +596,18 @@ function updateAuthUI(userProfile = null) {
         const total = userProfile.wins + userProfile.losses;
         const rate = total > 0 ? Math.round((userProfile.wins / total) * 100) : 0;
         document.getElementById('user-rate').innerText = rate + "%";
+        
+        if (friendsBoardEl) {
+            friendsBoardEl.style.display = 'block';
+            fetchFriendList();
+            fetchFriendRequests();
+        }
     } else {
         loggedOutEl.style.display = 'block';
         loggedInEl.style.display = 'none';
+        if (friendsBoardEl) {
+            friendsBoardEl.style.display = 'none';
+        }
     }
 }
 
@@ -930,6 +940,160 @@ function bindSocketEvents() {
         currentUser = updatedProfile;
         updateAuthUI(currentUser);
     });
+
+    // ---- 好友系統 Socket 監聽器 ----
+    socket.on('friendError', (msg) => {
+        alert(msg);
+        const searchStatus = document.getElementById('friend-search-status');
+        if (searchStatus) {
+            searchStatus.innerText = msg;
+            searchStatus.style.color = "#ef4444";
+        }
+    });
+
+    socket.on('friendSuccess', (msg) => {
+        alert(msg);
+        const searchStatus = document.getElementById('friend-search-status');
+        if (searchStatus) {
+            searchStatus.innerText = msg;
+            searchStatus.style.color = "#10b981";
+            document.getElementById('friend-search-input').value = '';
+        }
+    });
+
+    socket.on('friendRequestReceived', ({ senderId, senderName }) => {
+        fetchFriendRequests();
+    });
+
+    socket.on('friendRequestAccepted', ({ friendId, friendName }) => {
+        alert(`與 ${friendName} 已經成為好友！`);
+        fetchFriendList();
+    });
+
+    socket.on('friendRequestListUpdate', (requests) => {
+        const container = document.getElementById('friend-requests-container');
+        const badge = document.getElementById('friend-req-count');
+        
+        if (requests.length > 0) {
+            badge.innerText = requests.length;
+            badge.style.display = 'inline-block';
+        } else {
+            badge.style.display = 'none';
+        }
+
+        container.innerHTML = '';
+        if (requests.length === 0) {
+            container.innerHTML = '<div class="friend-empty">目前沒有待處理的好友邀請</div>';
+            return;
+        }
+
+        requests.forEach(req => {
+            const item = document.createElement('div');
+            item.className = 'friend-req-item';
+            item.innerHTML = `
+                <div class="friend-info">
+                    <div class="friend-name-row">
+                        <span class="friend-username">${req.senderName}</span>
+                    </div>
+                    <div class="friend-stats-row">
+                        邀請您成為好友
+                    </div>
+                </div>
+                <div class="friend-req-actions">
+                    <button class="friend-btn accept-btn" onclick="respondFriendRequest('${req.requestId}', true)">接受</button>
+                    <button class="friend-btn reject-btn" onclick="respondFriendRequest('${req.requestId}', false)">拒絕</button>
+                </div>
+            `;
+            container.appendChild(item);
+        });
+    });
+
+    socket.on('friendListUpdate', (friends) => {
+        const container = document.getElementById('friend-list-container');
+        container.innerHTML = '';
+        if (friends.length === 0) {
+            container.innerHTML = '<div class="friend-empty">目前沒有好友</div>';
+            return;
+        }
+
+        friends.forEach(friend => {
+            let statusTitle = '離線';
+            let statusClass = 'offline';
+            if (friend.status === 'online') {
+                statusTitle = '在線中';
+                statusClass = 'online';
+            } else if (friend.status === 'in-game') {
+                statusTitle = '對局中';
+                statusClass = 'in-game';
+            } else if (friend.status === 'queueing') {
+                statusTitle = '排隊中';
+                statusClass = 'queueing';
+            }
+
+            const isOnline = friend.status !== 'offline';
+            
+            const item = document.createElement('div');
+            item.className = 'friend-item';
+            item.innerHTML = `
+                <div class="friend-info">
+                    <div class="friend-name-row">
+                        <span class="friend-status-dot ${statusClass}" title="${statusTitle}"></span>
+                        <span class="friend-username">${friend.username}</span>
+                    </div>
+                    <div class="friend-stats-row">
+                        Elo: ${friend.elo} | ${friend.wins}勝 / ${friend.losses}敗
+                    </div>
+                </div>
+                <div class="friend-actions">
+                    ${isOnline ? `<button class="friend-btn invite-btn" onclick="inviteFriendToGame('${friend.id}')">邀請 ⚔️</button>` : ''}
+                    <button class="friend-btn delete-btn" onclick="deleteFriend('${friend.id}')">刪除</button>
+                </div>
+            `;
+            container.appendChild(item);
+        });
+    });
+
+    socket.on('friendStatusUpdate', ({ userId, isOnline }) => {
+        fetchFriendList();
+    });
+
+    socket.on('friendRequestListRefresh', () => {
+        fetchFriendRequests();
+    });
+
+    socket.on('friendListRefresh', () => {
+        fetchFriendList();
+    });
+
+    socket.on('friendGameInviteReceived', ({ senderId, senderName, senderSocketId }) => {
+        currentInviteSenderSocketId = senderSocketId;
+        document.getElementById('invite-sender-name').innerText = senderName;
+        document.getElementById('friend-invite-modal').style.display = 'flex';
+        
+        let timeLeft = 15;
+        const bar = document.getElementById('invite-countdown-bar');
+        const text = document.getElementById('invite-countdown-text');
+        
+        bar.style.width = '100%';
+        text.innerText = timeLeft;
+        
+        if (inviteCountdownInterval) clearInterval(inviteCountdownInterval);
+        
+        inviteCountdownInterval = setInterval(() => {
+            timeLeft -= 1;
+            text.innerText = timeLeft;
+            bar.style.width = `${(timeLeft / 15) * 100}%`;
+            
+            if (timeLeft <= 0) {
+                clearInterval(inviteCountdownInterval);
+                respondFriendInvite(false);
+            }
+        }, 1000);
+    });
+
+    socket.on('friendInviteDeclined', ({ friendName }) => {
+        alert(`好友 ${friendName} 拒絕了您的對決邀請。`);
+    });
 }
 
 async function handleSession(session, event) {
@@ -1219,3 +1383,110 @@ function getPieceLabelName(pieceKey) {
 
 // 執行首頁部隊選擇去重檢查
 onPieceSelectChange();
+
+// ---- 🤝 好友系統客戶端邏輯 ----
+let inviteCountdownInterval = null;
+let currentInviteSenderSocketId = null;
+
+function switchFriendsTab(tabName) {
+    // 隱藏全部分頁內容
+    document.getElementById('friend-tab-content-list').style.display = 'none';
+    document.getElementById('friend-tab-content-add').style.display = 'none';
+    document.getElementById('friend-tab-content-requests').style.display = 'none';
+    
+    // 取消所有按鈕的 active 狀態
+    document.getElementById('tab-friend-list').classList.remove('active-tab');
+    document.getElementById('tab-friend-add').classList.remove('active-tab');
+    document.getElementById('tab-friend-requests').classList.remove('active-tab');
+    
+    // 顯示選中分頁內容並啟用 active 樣式
+    document.getElementById(`friend-tab-content-${tabName}`).style.display = 'block';
+    document.getElementById(`tab-friend-${tabName}`).classList.add('active-tab');
+    
+    // 觸發對應資料更新
+    if (tabName === 'list') {
+        fetchFriendList();
+    } else if (tabName === 'requests') {
+        fetchFriendRequests();
+    }
+}
+
+function fetchFriendList() {
+    if (socket && currentUser && !currentUser.isGuest) {
+        socket.emit('friendListFetch');
+    }
+}
+
+function fetchFriendRequests() {
+    if (socket && currentUser && !currentUser.isGuest) {
+        socket.emit('friendRequestList');
+    }
+}
+
+function sendFriendRequest() {
+    const input = document.getElementById('friend-search-input');
+    const targetUsername = input.value.trim();
+    const statusEl = document.getElementById('friend-search-status');
+    if (!targetUsername) {
+        statusEl.innerText = "請輸入玩家名稱！";
+        statusEl.style.color = "#ef4444";
+        return;
+    }
+    statusEl.innerText = "正在送出邀請...";
+    statusEl.style.color = "#eab308";
+    socket.emit('friendRequestSend', { targetUsername });
+}
+
+function respondFriendRequest(requestId, accept) {
+    if (socket) {
+        socket.emit('friendRequestRespond', { requestId, accept });
+    }
+}
+
+function deleteFriend(friendId) {
+    if (confirm("確定要刪除好友嗎？")) {
+        if (socket) {
+            socket.emit('friendDelete', { friendId });
+        }
+    }
+}
+
+function inviteFriendToGame(friendId) {
+    if (!socket) return alert("伺服器未連線");
+    const p1 = document.getElementById('piece1-select').value;
+    const p2 = document.getElementById('piece2-select').value;
+    if (p1 === p2) return alert("第一部隊與第二部隊不可重複");
+
+    socket.emit('friendGameInviteSend', { friendId, pieces: [p1, p2] });
+}
+
+function respondFriendInvite(accept) {
+    if (inviteCountdownInterval) {
+        clearInterval(inviteCountdownInterval);
+        inviteCountdownInterval = null;
+    }
+    document.getElementById('friend-invite-modal').style.display = 'none';
+    
+    if (!socket || !currentInviteSenderSocketId) return;
+    
+    if (accept) {
+        const p1 = document.getElementById('piece1-select').value;
+        const p2 = document.getElementById('piece2-select').value;
+        if (p1 === p2) {
+            alert("第一部隊與第二部隊不可重複，請先去大廳修正！");
+            socket.emit('friendGameInviteRespond', { senderSocketId: currentInviteSenderSocketId, accept: false });
+            return;
+        }
+        socket.emit('friendGameInviteRespond', { 
+            senderSocketId: currentInviteSenderSocketId, 
+            accept: true, 
+            pieces: [p1, p2] 
+        });
+    } else {
+        socket.emit('friendGameInviteRespond', { 
+            senderSocketId: currentInviteSenderSocketId, 
+            accept: false 
+        });
+    }
+    currentInviteSenderSocketId = null;
+}
