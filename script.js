@@ -1561,9 +1561,12 @@ const AdBidding = (() => {
     // 公開方法：對局開始時啟動廣告側欄
     // -----------------------------------------------------------
     function startRotation() {
-        // 顯示廣告側欄 wrapper
+        // 顯示廣告側欄 wrapper，並讓 game-container 擴展寬度
         const wrapper = document.getElementById('game-layout-wrapper');
         if (wrapper) wrapper.style.display = 'flex';
+
+        const gameContainer = document.querySelector('.game-container');
+        if (gameContainer) gameContainer.classList.add('in-game');
 
         // 首次啟動：直接 push 現有 ins 元素
         if (!_initialized) {
@@ -1586,9 +1589,12 @@ const AdBidding = (() => {
         clearInterval(_refreshInterval);
         _refreshInterval = null;
 
-        // 隱藏廣告側欄
+        // 隱藏廣告側欄，恢復 game-container 原始寬度
         const wrapper = document.getElementById('game-layout-wrapper');
         if (wrapper) wrapper.style.display = 'none';
+
+        const gameContainer = document.querySelector('.game-container');
+        if (gameContainer) gameContainer.classList.remove('in-game');
     }
 
     return { startRotation, stopRotation };

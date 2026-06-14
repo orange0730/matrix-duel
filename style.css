@@ -21,7 +21,7 @@
 body {
     background-color: #0b0b10; color: #e2e8f0;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    display: flex; flex-direction: column; justify-content: flex-start; align-items: center;
     min-height: 100vh; margin: 0; padding-top: 50px; box-sizing: border-box;
 }
 
@@ -1424,10 +1424,17 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     to { transform: rotate(360deg); }
 }
 
-/* 廣告主體：game-container 在對局時不限制寬度 */
-#game-layout-wrapper .game-container {
-    max-width: 460px;
+/* 對局模式：game-container 擴展寬度以容納側欄 + 遊戲區 */
+.game-container.in-game {
+    max-width: 660px;  /* 160px 側欄 + 18px gap + 460px 遊戲區 + 紹衝備用 */
+    width: 100%;
+}
+
+/* 對局模式：game-stage 充滿剩餘幅寬 */
+#game-layout-wrapper #game-stage {
     flex: 1;
+    min-width: 0;  /* 防止 flex 子元素超出容器 */
+    width: 100%;
 }
 
 /* RWD：小螢幕隱藏廣告側欄 */
