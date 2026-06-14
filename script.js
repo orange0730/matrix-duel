@@ -66,6 +66,10 @@ function backToLobby() {
     // 重置前端介面狀態
     document.getElementById('lobby').style.display = 'block';
     document.getElementById('game-stage').style.display = 'none';
+    // 隱藏 game-layout-wrapper 並停止廣告比價
+    const wrapper = document.getElementById('game-layout-wrapper');
+    if (wrapper) wrapper.style.display = 'none';
+    if (typeof AdBidding !== 'undefined') AdBidding.stopRotation();
     document.getElementById('lobby-status').innerText = '';
     document.querySelectorAll('.action-buttons button').forEach(btn => btn.disabled = false);
     selectedPiece = null;
@@ -669,6 +673,10 @@ function bindSocketEvents() {
         
         document.getElementById('lobby').style.display = 'none';
         document.getElementById('game-stage').style.display = 'block';
+        // 顯示廣告側欄 wrapper 並啟動比價
+        const _wrap = document.getElementById('game-layout-wrapper');
+        if (_wrap) _wrap.style.display = 'flex';
+        if (typeof AdBidding !== 'undefined') AdBidding.startRotation();
         
         const roleDisplay = document.getElementById('my-role-display');
         roleDisplay.innerText = myRole === 'p1' ? '藍方 (下)' : '紅方 (上)';
@@ -784,6 +792,10 @@ function bindSocketEvents() {
         
         document.getElementById('lobby').style.display = 'none';
         document.getElementById('game-stage').style.display = 'block';
+        // 顯示廣告側欄 wrapper 並啟動比價 (觀戰模式)
+        const _wrapSpec = document.getElementById('game-layout-wrapper');
+        if (_wrapSpec) _wrapSpec.style.display = 'flex';
+        if (typeof AdBidding !== 'undefined') AdBidding.startRotation();
         
         const roleDisplay = document.getElementById('my-role-display');
         roleDisplay.innerText = `👀 觀戰模式 (${data.p1} vs ${data.p2})`;
@@ -1495,3 +1507,90 @@ function respondFriendInvite(accept) {
     }
     currentInviteSenderSocketId = null;
 }
+
+
+// ================================================================
+//  廣告系統 (Google AdSense — 40 秒自動刷新)
+//  AdBidding Module (AdSense Mode)
+// ================================================================
+
+const AdBidding = (() => {
+    let _refreshInterval = null;
+    let _initialized = false;
+
+    // -----------------------------------------------------------
+    // 觸發 AdSense 廣告載入
+    // AdSense 本身已透過 Google RTB 系統自動選出最佳廣告
+    // -----------------------------------------------------------
+    function _pushAd() {
+        try {
+            (window.adsbygoogle = window.adsbygoogle || []).push({});
+        } catch (e) {
+            // AdSense 若已初始化過同一個 ins 元素會拋出錯誤，可安全忽略
+        }
+    }
+
+    // -----------------------------------------------------------
+    // 重建 ins 標籤並重新請求廣告（用於 40 秒刷新）
+    // AdSense 的 ins 元素一旦填充就無法直接刷新，
+    // 需要移除再重建才能取得新廣告
+    // -----------------------------------------------------------
+    function _refreshAd() {
+        const slot = document.getElementById('ad-banner-slot');
+        if (!slot) return;
+
+        // 移除舊的 ins 元素
+        const oldIns = document.getElementById('adsense-banner');
+        if (oldIns) oldIns.remove();
+
+        // 建立全新的 ins 元素 (與 AdSense 後台產生的程式碼完全一致)
+        const ins = document.createElement('ins');
+        ins.className = 'adsbygoogle';
+        ins.id = 'adsense-banner';
+        ins.style.cssText = 'display:inline-block;width:160px;height:600px';
+        ins.setAttribute('data-ad-client', 'ca-pub-4664371387573311');
+        ins.setAttribute('data-ad-slot', '2482725506');
+        slot.appendChild(ins);
+
+        // 請求新廣告
+        _pushAd();
+    }
+
+
+    // -----------------------------------------------------------
+    // 公開方法：對局開始時啟動廣告側欄
+    // -----------------------------------------------------------
+    function startRotation() {
+        // 顯示廣告側欄 wrapper
+        const wrapper = document.getElementById('game-layout-wrapper');
+        if (wrapper) wrapper.style.display = 'flex';
+
+        // 首次啟動：直接 push 現有 ins 元素
+        if (!_initialized) {
+            _pushAd();
+            _initialized = true;
+        } else {
+            // 再次進入對局：重建 ins 取得新廣告
+            _refreshAd();
+        }
+
+        // 每 40 秒自動刷新廣告
+        clearInterval(_refreshInterval);
+        _refreshInterval = setInterval(_refreshAd, 40000);
+    }
+
+    // -----------------------------------------------------------
+    // 公開方法：返回大廳時停止廣告刷新
+    // -----------------------------------------------------------
+    function stopRotation() {
+        clearInterval(_refreshInterval);
+        _refreshInterval = null;
+
+        // 隱藏廣告側欄
+        const wrapper = document.getElementById('game-layout-wrapper');
+        if (wrapper) wrapper.style.display = 'none';
+    }
+
+    return { startRotation, stopRotation };
+})();
+
