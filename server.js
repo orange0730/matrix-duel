@@ -798,7 +798,7 @@ io.on('connection', (socket) => {
             await supabase
                 .from('friends')
                 .delete()
-                .or(`and(user_id.eq.${socket.user.id},friend_id.eq.${friendId}),and(friend_id.eq.${socket.user.id},friend_id.eq.${friendId})`);
+                .or(`and(user_id.eq.${socket.user.id},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${socket.user.id})`);
             
             socket.emit('friendSuccess', '已刪除好友。');
             socket.emit('friendListFetch');
@@ -1157,6 +1157,11 @@ io.on('connection', (socket) => {
             return;
         }
 
+        if (socket.id !== room.p1 && socket.id !== room.p2) {
+            socket.emit('errorMsg', '您不是本場對局的玩家！');
+            return;
+        }
+
         const role = room.p1 === socket.id ? 'p1' : 'p2';
         const playerState = room.gameState[role];
         const cost = getActionCost(action, playerState);
@@ -1270,6 +1275,11 @@ io.on('connection', (socket) => {
 
     // 離開房間/斷線處理
     socket.on('disconnect', () => {
+        if (socket.user && !socket.user.isGuest) {
+            delete onlineUsers[socket.user.id];
+            notifyFriendsStatus(socket.user.id, false);
+        }
+
         matchmakingQueue = matchmakingQueue.filter(p => p.id !== socket.id);
         broadcastQueueStatus();
 
