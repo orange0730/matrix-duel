@@ -5,17 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>陣列對決 (Matrix Duel)</title>
     <link rel="stylesheet" href="style.css">
-
-    <!-- Google AdSense -->
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4664371387573311"
-         crossorigin="anonymous"></script>
-
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="script.js" defer></script>
 </head>
 <body>
-
     <div class="global-nav">
         <button onclick="backToLobby()" class="nav-btn">離開並回大廳</button>
         <button onclick="toggleRules(true)" class="nav-btn rule-toggle-btn">遊戲規則說明</button>
@@ -218,28 +212,7 @@
             </div>
         </div>
 
-        <!-- 對局畫面包裝：左側廣告 + 右側遊戲 -->
-        <div id="game-layout-wrapper" style="display: none;">
-
-        <!-- 廣告側欄 -->
-            <aside id="ad-sidebar">
-                <div class="ad-sidebar-inner">
-                    <div class="ad-label">廣 告</div>
-                    <div id="ad-banner-slot" class="ad-banner-card">
-                        <!-- Google AdSense — matrix-dual (160×600) -->
-                        <ins class="adsbygoogle"
-                             id="adsense-banner"
-                             style="display:inline-block;width:160px;height:600px"
-                             data-ad-client="ca-pub-4664371387573311"
-                             data-ad-slot="2482725506">
-                        </ins>
-                    </div>
-
-                </div>
-            </aside>
-
-
-            <div id="game-stage">
+        <div id="game-stage" style="display: none;">
             <!-- 對戰選手 VS 看板 -->
             <div class="match-vs-bar">
                 <div class="vs-player p1-vs-side">
@@ -291,9 +264,8 @@
                 </div>
                 <div id="log" class="battle-log">等待雙方就緒...</div>
             </div>
-            </div><!-- end game-stage -->
-        </div><!-- end game-layout-wrapper -->
-    </div><!-- end game-container -->
+        </div>
+    </div>
 
     <!-- 規則說明彈窗 -->
     <div id="rules-modal" class="modal-overlay" style="display: none;">
