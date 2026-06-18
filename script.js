@@ -246,8 +246,15 @@ function toggleHistoryModal(show) {
     document.getElementById('history-modal').style.display = show ? 'flex' : 'none';
 }
 
-function getPieceSVG(type, team) {
-    const color = team === 'p1' ? '#3b82f6' : '#ef4444';
+function getPieceSVG(type, team, shieldCharges = 1) {
+    let color = team === 'p1' ? '#3b82f6' : '#ef4444';
+    if (type === 'defense') {
+        const charges = typeof shieldCharges === 'number' ? shieldCharges : 0;
+        if (charges === 0) color = '#6b7280'; // 灰色
+        else if (charges === 1) color = '#3b82f6'; // 藍色
+        else if (charges === 2) color = '#a855f7'; // 紫色
+        else if (charges === 3) color = '#fbbf24'; // 金色
+    }
     
     if (type === 'king') {
         return `
@@ -295,14 +302,14 @@ function getPieceSVG(type, team) {
         return `
         <svg viewBox="0 0 100 100" class="piece-svg">
             <defs>
-                <filter id="glow-${team}" x="-30%" y="-30%" width="160%" height="160%">
+                <filter id="glow-shield-${team}-${shieldCharges}" x="-30%" y="-30%" width="160%" height="160%">
                     <feGaussianBlur stdDeviation="5" result="blur" />
                     <feComposite in="SourceGraphic" in2="blur" operator="over" />
                 </filter>
             </defs>
             <circle cx="50" cy="50" r="42" stroke="${color}" stroke-width="1.5" fill="none" opacity="0.2" />
             <!-- Shield Outline -->
-            <path d="M 22,22 L 78,22 C 78,55 50,85 50,85 C 50,85 22,55 22,22 Z" stroke="${color}" stroke-width="3.5" fill="none" filter="url(#glow-${team})" />
+            <path d="M 22,22 L 78,22 C 78,55 50,85 50,85 C 50,85 22,55 22,22 Z" stroke="${color}" stroke-width="3.5" fill="none" filter="url(#glow-shield-${team}-${shieldCharges})" />
             <!-- Inner Solid Shield -->
             <path d="M 29,28 L 71,28 C 71,51 50,74 50,74 C 50,74 29,51 29,28 Z" fill="${color}" opacity="0.8" />
             <!-- Cross details -->
@@ -377,6 +384,25 @@ function getPieceSVG(type, team) {
             <line x1="65" y1="50" x2="75" y2="50" stroke="#ffffff" stroke-width="2" />
         </svg>
         `;
+    } else if (type === 'specter') {
+        return `
+        <svg viewBox="0 0 100 100" class="piece-svg">
+            <defs>
+                <filter id="glow-${team}" x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur stdDeviation="5" result="blur" />
+                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                </filter>
+            </defs>
+            <circle cx="50" cy="50" r="42" stroke="${color}" stroke-width="1.5" fill="none" opacity="0.2" />
+            <!-- Ghostly hood and body -->
+            <path d="M 50,15 C 32,15 30,35 30,50 C 30,62 25,75 25,80 C 35,76 43,84 50,80 C 57,84 65,76 75,80 C 75,75 70,62 70,50 C 70,35 68,15 50,15 Z" fill="#a855f7" opacity="0.85" filter="url(#glow-${team})" />
+            <!-- Glowing eyes -->
+            <ellipse cx="42" cy="42" rx="4" ry="6" fill="#ffffff" />
+            <ellipse cx="58" cy="42" rx="4" ry="6" fill="#ffffff" />
+            <!-- Inner magic swirl -->
+            <path d="M 38,62 Q 50,70 62,62" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" />
+        </svg>
+        `;
     }
 }
 
@@ -386,10 +412,18 @@ function renderBoard() {
     const p1ApEl = document.getElementById('vs-p1-ap');
     const p2ApEl = document.getElementById('vs-p2-ap');
     if (p1ApEl && gameState?.p1) {
-        p1ApEl.innerText = `AP: ${gameState.p1.ap || 0}`;
+        let text = `AP: ${gameState.p1.ap || 0}`;
+        if (gameState.p1.stealthTurns > 0) {
+            text += ` 🌫️隱形: ${gameState.p1.stealthTurns}`;
+        }
+        p1ApEl.innerText = text;
     }
     if (p2ApEl && gameState?.p2) {
-        p2ApEl.innerText = `AP: ${gameState.p2.ap || 0}`;
+        let text = `AP: ${gameState.p2.ap || 0}`;
+        if (gameState.p2.stealthTurns > 0) {
+            text += ` 🌫️隱形: ${gameState.p2.stealthTurns}`;
+        }
+        p2ApEl.innerText = text;
     }
 
     const boardEl = document.getElementById('board');
@@ -408,13 +442,19 @@ function renderBoard() {
             // Find piece at (x, y)
             let pieceInfo = null;
             let team = null;
+            let isDecoy = false;
             
-            if (getPieceAt(gameState?.p1, x, y)) {
-                pieceInfo = getPieceAt(gameState.p1, x, y);
+            const visualP1 = getVisiblePlayerState('p1');
+            const visualP2 = getVisiblePlayerState('p2');
+            
+            if (getPieceAt(visualP1, x, y)) {
+                pieceInfo = getPieceAt(visualP1, x, y);
                 team = 'p1';
-            } else if (getPieceAt(gameState?.p2, x, y)) {
-                pieceInfo = getPieceAt(gameState.p2, x, y);
+                isDecoy = (myRole !== 'spectator' && myRole !== 'p1' && gameState?.p1?.stealthTurns > 0);
+            } else if (getPieceAt(visualP2, x, y)) {
+                pieceInfo = getPieceAt(visualP2, x, y);
                 team = 'p2';
+                isDecoy = (myRole !== 'spectator' && myRole !== 'p2' && gameState?.p2?.stealthTurns > 0);
             }
             
             if (pieceInfo) {
@@ -422,10 +462,24 @@ function renderBoard() {
                 const chineseName = getChineseName(piece.type);
                 const labelClass = team === 'p1' ? 'label-p1' : 'label-p2';
                 const teamLabel = team === 'p1' ? '藍' : '紅';
+                
+                let displayName = `${teamLabel}${chineseName}`;
+                let containerClass = 'piece-container';
+                
+                if (isDecoy) {
+                    displayName = `🌫️${teamLabel}(幻影)`;
+                    containerClass += ' decoy-piece';
+                } else {
+                    const isOwnTeam = (myRole === 'p1' && team === 'p1') || (myRole === 'p2' && team === 'p2');
+                    if (isOwnTeam && gameState[team]?.stealthTurns > 0) {
+                        containerClass += ' stealth-active';
+                        displayName = `👻${displayName}(隱形)`;
+                    }
+                }
+                
                 cell.innerHTML = `
-                    <div class="piece-container">
-                        ${getPieceSVG(piece.type, team)}
-                        <div class="piece-label ${labelClass}">${teamLabel}${chineseName}</div>
+                    <div class="${containerClass}">
+                        ${getPieceSVG(piece.type, team, piece.shieldCharges)}
                     </div>
                 `;
             }
@@ -517,9 +571,9 @@ function renderBoard() {
                                 // 檢查是否被敵方任何棋子或己方國王佔據
                                 let isOccupiedByBlocked = false;
                                 const oppRole = myRole === 'p1' ? 'p2' : 'p1';
-                                const oppState = gameState ? gameState[oppRole] : null;
+                                const visualOppState = getVisiblePlayerState(oppRole);
                                 
-                                if (getPieceAt(oppState, x, y)) {
+                                if (getPieceAt(visualOppState, x, y)) {
                                     isOccupiedByBlocked = true;
                                 }
                                 if (myKing && myKing.x === x && myKing.y === y) {
@@ -656,7 +710,11 @@ function bindSocketEvents() {
     });
 
     socket.on('errorMsg', (msg) => { 
-        document.getElementById('lobby-status').innerText = msg; 
+        if (document.getElementById('game-stage').style.display === 'block') {
+            alert("⚠️ 錯誤提示：" + msg);
+        } else {
+            document.getElementById('lobby-status').innerText = msg; 
+        }
     });
 
     socket.on('gameStart', (data) => {
@@ -738,6 +796,12 @@ function bindSocketEvents() {
     });
 
     socket.on('opponentReady', (data) => {
+        if (data.isShop) {
+            if (myRole !== 'spectator') {
+                document.getElementById('action-status').innerText = '⚠️ 對手已做出商店選擇！';
+            }
+            return;
+        }
         if (myRole === 'spectator') {
             const readyPlayer = data.role === 'p1' ? '藍方' : '紅方';
             document.getElementById('action-status').innerText = `⚡ ${readyPlayer}已就緒，等待另一方...`;
@@ -774,6 +838,7 @@ function bindSocketEvents() {
             }
         }
         renderBoard();
+        checkAndOpenShop();
     });
 
     socket.on('spectatorStart', (data) => {
@@ -1268,6 +1333,16 @@ function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2Mmr
 
 // ---- 全新兵種輔助函式 ----
 
+function getVisiblePlayerState(teamKey) {
+    const pState = gameState ? gameState[teamKey] : null;
+    if (!pState) return null;
+    const oppTeam = teamKey === 'p1' ? 'p2' : 'p1';
+    if (myRole === oppTeam && pState.stealthTurns > 0 && pState.decoyState) {
+        return pState.decoyState;
+    }
+    return pState;
+}
+
 function getPieceAt(playerState, x, y) {
     if (!playerState) return null;
     if (playerState.king && playerState.king.x === x && playerState.king.y === y) {
@@ -1302,7 +1377,8 @@ function getChineseName(type) {
         'defense': '防禦兵',
         'assassin': '影曜刺客',
         'bastion': '鋼鐵堡壘',
-        'disrupter': '時空干擾者'
+        'disrupter': '時空干擾者',
+        'specter': '幽隱行者'
     };
     return names[type] || type;
 }
@@ -1359,6 +1435,12 @@ function renderActionButtons() {
     
     let buttonsHtml = '';
     const myAp = myState.ap || 0;
+    const isStealthActive = myState.stealthTurns && myState.stealthTurns > 0;
+    
+    let stealthTipHtml = '';
+    if (isStealthActive) {
+        stealthTipHtml = `<div style="color: #c084fc; font-weight: bold; font-size: 0.85rem; margin-top: 8px; text-align: center; background: rgba(168, 85, 247, 0.1); border: 1px solid rgba(168, 85, 247, 0.2); padding: 6px; border-radius: 8px; box-shadow: 0 2px 8px rgba(168, 85, 247, 0.1); margin-bottom: 8px;">🌫️ 隱形狀態中（剩餘 ${myState.stealthTurns} 回合）：無法進行攻擊（衝鋒/干擾），只能大移動或變陣。</div>`;
+    }
 
     // 新增空過 / 蓄力按鈕
     buttonsHtml += `<button onclick="sendAction('PASS')" class="btn-charge" style="background: linear-gradient(135deg, #10b981, #059669); border-color: #047857; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);">🛡️ 空過 / 蓄力 (+2 AP)</button>`;
@@ -1368,18 +1450,24 @@ function renderActionButtons() {
         if (!p) return;
         
         if (p.type === 'assault') {
-            const disabledAttr = myAp < 3 ? 'disabled' : '';
+            const disabledAttr = (myAp < 3 || isStealthActive) ? 'disabled' : '';
             buttonsHtml += `<button onclick="sendAction('CHARGE_${pieceKey}')" class="btn-charge" ${disabledAttr}>🔱 突擊兵(${getPieceLabelName(pieceKey)}) 衝鋒 (3 AP)</button>`;
         } else if (p.type === 'disrupter') {
-            const disabledAttr = myAp < 2 ? 'disabled' : '';
+            const disabledAttr = (myAp < 2 || isStealthActive) ? 'disabled' : '';
             buttonsHtml += `<button onclick="sendAction('DISRUPT_${pieceKey}')" class="btn-charge" style="background: #06b6d4; border-color: #0891b2;" ${disabledAttr}>🌀 干擾者(${getPieceLabelName(pieceKey)}) 干擾 (2 AP)</button>`;
+        } else if (p.type === 'specter') {
+            const disabledAttr = myAp < 3 ? 'disabled' : '';
+            buttonsHtml += `<button onclick="sendAction('STEALTH_${pieceKey}')" class="btn-charge" style="background: linear-gradient(135deg, #a855f7, #7c3aed); border-color: #6d28d9; box-shadow: 0 4px 12px rgba(124, 58, 237, 0.2);" ${disabledAttr}>👻 幽隱行者(${getPieceLabelName(pieceKey)}) 深淵迷霧 (3 AP)</button>`;
+        } else if (p.type === 'defense') {
+            const disabledAttr = (myAp < 2 || (p.shieldCharges && p.shieldCharges >= 3)) ? 'disabled' : '';
+            buttonsHtml += `<button onclick="sendAction('CHARGE_SHIELD_${pieceKey}')" class="btn-charge" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8); border-color: #1e40af; box-shadow: 0 4px 12px rgba(59, 130, 246, 0.2);" ${disabledAttr}>🛡️ 防禦兵(${getPieceLabelName(pieceKey)}) 充能 (2 AP)</button>`;
         }
     };
     
     checkPieceButton('piece1');
     checkPieceButton('piece2');
     
-    groupEl.innerHTML = buttonsHtml + tipHtml;
+    groupEl.innerHTML = buttonsHtml + stealthTipHtml + tipHtml;
 }
 
 function getPieceLabelName(pieceKey) {
@@ -1494,4 +1582,123 @@ function respondFriendInvite(accept) {
         });
     }
     currentInviteSenderSocketId = null;
+}
+
+let selectedShopBuyType = null;
+
+function checkAndOpenShop() {
+    if (gameState && gameState.isShopPhase) {
+        if (myRole === 'spectator') {
+            document.getElementById('action-status').innerText = '🛒 商店交換階段中...';
+            document.getElementById('action-status').style.color = '#fbbf24';
+            return;
+        }
+        
+        const modal = document.getElementById('shop-modal');
+        modal.style.display = 'flex';
+        
+        const myState = myRole === 'p2' ? gameState.p2 : gameState.p1;
+        const myAp = myState ? myState.ap || 0 : 0;
+        document.getElementById('shop-my-ap').innerText = `您當前的 AP: ${myAp}`;
+        
+        const container = document.getElementById('shop-grid-container');
+        container.innerHTML = '';
+        
+        const prices = {
+            'disrupter': 5,
+            'assault': 6,
+            'bastion': 7,
+            'defense': 7,
+            'assassin': 8,
+            'specter': 8
+        };
+        
+        const pool = ['disrupter', 'assault', 'bastion', 'defense', 'assassin', 'specter'];
+        
+        pool.forEach(type => {
+            const cost = prices[type];
+            const chineseName = getChineseName(type);
+            const card = document.createElement('div');
+            card.className = 'shop-card';
+            
+            card.style.background = '#0d0e1a';
+            card.style.border = '1px solid #1e293b';
+            card.style.borderRadius = '8px';
+            card.style.padding = '10px';
+            card.style.cursor = 'pointer';
+            card.style.display = 'flex';
+            card.style.flexDirection = 'column';
+            card.style.alignItems = 'center';
+            card.style.transition = 'all 0.2s';
+            
+            if (myAp < cost) {
+                card.style.opacity = '0.5';
+                card.style.cursor = 'not-allowed';
+            }
+            
+            if (selectedShopBuyType === type) {
+                card.style.borderColor = '#fbbf24';
+                card.style.boxShadow = '0 0 10px rgba(251, 191, 36, 0.4)';
+                card.style.background = '#1e1b0c';
+            }
+            
+            card.onclick = () => {
+                if (myAp < cost) return;
+                selectedShopBuyType = type;
+                checkAndOpenShop();
+            };
+            
+            card.innerHTML = `
+                <div style="width: 50px; height: 50px; margin-bottom: 8px;">
+                    ${getPieceSVG(type, myRole)}
+                </div>
+                <div style="font-weight: bold; font-size: 0.9rem; color: #f8fafc; margin-bottom: 4px;">${chineseName}</div>
+                <div style="font-size: 0.8rem; color: #fbbf24; font-weight: bold;">⚡ ${cost} AP</div>
+            `;
+            container.appendChild(card);
+        });
+        
+        controlsLocked = true;
+    } else {
+        document.getElementById('shop-modal').style.display = 'none';
+        selectedShopBuyType = null;
+    }
+}
+
+function submitShopBuy() {
+    if (!selectedShopBuyType) {
+        alert("請先選取您想要購買的兵種卡片！");
+        return;
+    }
+    const targetElement = document.querySelector('input[name="shopTarget"]:checked');
+    if (!targetElement) {
+        alert("請選擇將被替換的部隊！");
+        return;
+    }
+    const targetPiece = targetElement.value;
+    
+    socket.emit('submitShopChoice', {
+        roomId: currentRoomId,
+        choice: {
+            buyType: selectedShopBuyType,
+            targetPiece: targetPiece
+        }
+    });
+    
+    document.getElementById('shop-modal').style.display = 'none';
+    document.getElementById('action-status').innerText = '⚡ 已提交購買，等候對方選擇...';
+    document.getElementById('action-status').style.color = '#fbbf24';
+}
+
+function submitShopPass() {
+    socket.emit('submitShopChoice', {
+        roomId: currentRoomId,
+        choice: {
+            buyType: 'PASS'
+        }
+    });
+    
+    document.getElementById('shop-modal').style.display = 'none';
+    document.getElementById('action-status').innerText = '⚡ 已跳過購買，等候對方選擇...';
+    document.getElementById('action-status').style.color = '#fbbf24';
 }

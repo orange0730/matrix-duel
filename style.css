@@ -1165,3 +1165,35 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     background-color: #eab308;
     transition: width 0.1s linear;
 }
+
+/* 幽隱行者隱形與幻影效果 */
+.piece-container.stealth-active {
+    opacity: 0.55;
+    filter: drop-shadow(0 0 10px #a855f7);
+    animation: stealth-glow 2s infinite ease-in-out;
+}
+
+.piece-container.decoy-piece {
+    opacity: 0.5;
+    filter: grayscale(40%) blur(0.5px) drop-shadow(0 0 4px #6b7280);
+}
+
+@keyframes stealth-glow {
+    0%, 100% {
+        opacity: 0.5;
+        filter: drop-shadow(0 0 6px rgba(168, 85, 247, 0.5));
+    }
+    50% {
+        opacity: 0.75;
+        filter: drop-shadow(0 0 12px rgba(168, 85, 247, 0.8));
+    }
+}
+
+.shop-card {
+    transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s !important;
+}
+.shop-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 15px rgba(251, 191, 36, 0.15) !important;
+    border-color: rgba(251, 191, 36, 0.4) !important;
+}

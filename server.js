@@ -179,6 +179,8 @@ function isValidAction(action) {
         }
         if ([
             'CHARGE_piece1', 'CHARGE_piece2', 'DISRUPT_piece1', 'DISRUPT_piece2',
+            'STEALTH_piece1', 'STEALTH_piece2',
+            'CHARGE_SHIELD_piece1', 'CHARGE_SHIELD_piece2',
             'CHARGE' // 相容舊版
         ].includes(action)) {
             return true;
@@ -221,6 +223,8 @@ function createPieceObject(type, startX, startY, playerNum) {
         const extraOffset = getBastionExtraOffset(startX - 4, startY - (playerNum === 1 ? 8 : 0), playerNum);
         p.extraX = 4 + extraOffset.x;
         p.extraY = (playerNum === 1 ? 8 : 0) + extraOffset.y;
+    } else if (type === 'defense') {
+        p.shieldCharges = 1;
     }
     return p;
 }
@@ -234,19 +238,23 @@ function createInitialState(p1Pieces, p2Pieces) {
             king: { type: 'king', x: 4, y: 8 },
             piece1: createPieceObject(p1List[0], 3, 8, 1),
             piece2: createPieceObject(p1List[1], 5, 8, 1),
-            ap: 4
+            ap: 4,
+            stealthTurns: 0,
+            decoyState: null
         },
         p2: {
             king: { type: 'king', x: 4, y: 0 },
             piece1: createPieceObject(p2List[0], 3, 0, 2),
             piece2: createPieceObject(p2List[1], 5, 0, 2),
-            ap: 4
+            ap: 4,
+            stealthTurns: 0,
+            decoyState: null
         }
     };
 }
 
 function validatePieces(pieces) {
-    const pool = ['assault', 'defense', 'assassin', 'bastion', 'disrupter'];
+    const pool = ['assault', 'defense', 'assassin', 'bastion', 'disrupter', 'specter'];
     if (!Array.isArray(pieces) || pieces.length !== 2) {
         return ['assault', 'defense'];
     }
@@ -262,8 +270,10 @@ function getActionCost(action, playerState) {
     if (!action || action === 'PASS') return 0;
     if (typeof action === 'string') {
         if (action.startsWith('MOVE_')) return 2;
+        if (action.startsWith('CHARGE_SHIELD_')) return 2;
         if (action.startsWith('CHARGE_') || action === 'CHARGE') return 3;
         if (action.startsWith('DISRUPT_')) return 2;
+        if (action.startsWith('STEALTH_')) return 3;
         return 0;
     }
     if (typeof action === 'object' && action.type === 'INNER') {
@@ -281,7 +291,7 @@ function getActionCost(action, playerState) {
 }
 
 function getRandomAIPieces() {
-    const pool = ['assault', 'defense', 'assassin', 'bastion', 'disrupter'];
+    const pool = ['assault', 'defense', 'assassin', 'bastion', 'disrupter', 'specter'];
     const first = pool[Math.floor(Math.random() * pool.length)];
     const remaining = pool.filter(p => p !== first);
     const second = remaining[Math.floor(Math.random() * remaining.length)];
@@ -295,7 +305,8 @@ function getChineseName(type) {
         'defense': '防禦兵',
         'assassin': '影曜刺客',
         'bastion': '鋼鐵堡壘',
-        'disrupter': '時空干擾者'
+        'disrupter': '時空干擾者',
+        'specter': '幽隱行者'
     };
     return names[type] || type;
 }
@@ -877,6 +888,7 @@ io.on('connection', (socket) => {
                 p1Name: senderSocket.user?.username || `訪客-${senderSocketId.substring(0, 6)}`,
                 p2Name: socket.user?.username || `訪客-${socket.id.substring(0, 6)}`,
                 choices: { p1: null, p2: null },
+                shopChoices: { p1: null, p2: null },
                 gameState: createInitialState(['assault', 'defense'], ['assault', 'defense']),
                 spectators: [],
                 roundsCount: 0,
@@ -941,6 +953,7 @@ io.on('connection', (socket) => {
             p1Name: socket.user?.username || `訪客-${socket.id.substring(0, 6)}`,
             p2Name: '電腦 AI (單人練習)',
             choices: { p1: null, p2: null },
+            shopChoices: { p1: null, p2: null },
             gameState: createInitialState(pieces, aiPieces),
             spectators: [],
             roundsCount: 0,
@@ -1030,6 +1043,7 @@ io.on('connection', (socket) => {
             p1Name: s1?.user?.username || `訪客-${socket.id.substring(0, 6)}`,
             p2Name: null,
             choices: { p1: null, p2: null },
+            shopChoices: { p1: null, p2: null },
             gameState: createInitialState(pieces, ['assault', 'defense']),
             spectators: [],
             roundsCount: 0,
@@ -1146,11 +1160,15 @@ io.on('connection', (socket) => {
             broadcastActiveGames();
         }
     });
-
     // ---- 4. 戰鬥指令與結算 ----
     socket.on('submitAction', async ({ roomId, action }) => {
         const room = rooms[roomId];
         if (!room) return;
+
+        if (room.gameState.isShopPhase) {
+            socket.emit('errorMsg', '當前處於商店交換階段，請提交商店選擇！');
+            return;
+        }
 
         if (!isValidAction(action)) {
             socket.emit('errorMsg', '無效的行動指令！');
@@ -1164,6 +1182,21 @@ io.on('connection', (socket) => {
 
         const role = room.p1 === socket.id ? 'p1' : 'p2';
         const playerState = room.gameState[role];
+
+        // 隱形狀態中無法進行攻擊（衝鋒/干擾）
+        if (playerState.stealthTurns && playerState.stealthTurns > 0) {
+            let isAttack = false;
+            if (typeof action === 'string') {
+                if (action.startsWith('CHARGE_') || action.startsWith('DISRUPT_')) {
+                    isAttack = true;
+                }
+            }
+            if (isAttack) {
+                socket.emit('errorMsg', '隱形狀態下無法發動攻擊（衝鋒/干擾）！只能進行大移動或變陣。');
+                return;
+            }
+        }
+
         const cost = getActionCost(action, playerState);
         if (playerState.ap < cost) {
             socket.emit('errorMsg', `行動點數 (AP) 不足！需要 ${cost} AP，您當前只有 ${playerState.ap} AP。`);
@@ -1186,6 +1219,9 @@ io.on('connection', (socket) => {
                 if (result.gameOver) {
                     await endGame(roomId, result.log, result.endReason, result.winnerKey);
                 } else {
+                    if (room.roundsCount % 15 === 0) {
+                        room.gameState.isShopPhase = true;
+                    }
                     io.to(roomId).emit('roundResolved', {
                         gameState: room.gameState,
                         log: result.log,
@@ -1227,6 +1263,9 @@ io.on('connection', (socket) => {
                 if (result.gameOver) {
                     await endGame(roomId, result.log, result.endReason, result.winnerKey);
                 } else {
+                    if (room.roundsCount % 15 === 0) {
+                        room.gameState.isShopPhase = true;
+                    }
                     io.to(roomId).emit('roundResolved', {
                         gameState: room.gameState,
                         log: result.log,
@@ -1248,6 +1287,86 @@ io.on('connection', (socket) => {
                 room.choices.p2 = null;
                 startRoomTimer(roomId);
             }
+        }
+    });
+
+    // ---- 4.5 商店交換處理 ----
+    socket.on('submitShopChoice', async ({ roomId, choice }) => {
+        const room = rooms[roomId];
+        if (!room) return;
+        if (!room.gameState.isShopPhase) {
+            socket.emit('errorMsg', '當前非商店交換階段！');
+            return;
+        }
+        if (socket.id !== room.p1 && socket.id !== room.p2) {
+            socket.emit('errorMsg', '您不是本場對局的玩家！');
+            return;
+        }
+        const role = room.p1 === socket.id ? 'p1' : 'p2';
+        
+        if (choice.buyType !== 'PASS') {
+            const pool = ['assault', 'defense', 'assassin', 'bastion', 'disrupter', 'specter'];
+            if (!pool.includes(choice.buyType)) {
+                socket.emit('errorMsg', '無效的購買角色類型！');
+                return;
+            }
+            if (choice.targetPiece !== 'piece1' && choice.targetPiece !== 'piece2') {
+                socket.emit('errorMsg', '無效的被交換部隊！');
+                return;
+            }
+            const playerState = room.gameState[role];
+            const otherPieceKey = choice.targetPiece === 'piece1' ? 'piece2' : 'piece1';
+            const otherPiece = playerState[otherPieceKey];
+            if (otherPiece && otherPiece.type === choice.buyType) {
+                socket.emit('errorMsg', '不可擁有重複的兵種！');
+                return;
+            }
+            const prices = {
+                'disrupter': 5,
+                'assault': 6,
+                'bastion': 7,
+                'defense': 7,
+                'assassin': 8,
+                'specter': 8
+            };
+            const cost = prices[choice.buyType];
+            if (playerState.ap < cost) {
+                socket.emit('errorMsg', `AP點數不足以購買該角色！需要 ${cost} AP，您當前只有 ${playerState.ap} AP。`);
+                return;
+            }
+        }
+
+        room.shopChoices[role] = choice;
+
+        if (roomId.startsWith('ai_')) {
+            let aiChoice = { buyType: 'PASS' };
+            const aiState = room.gameState.p2;
+            const prices = { 'disrupter': 5, 'assault': 6, 'bastion': 7, 'defense': 7, 'assassin': 8, 'specter': 8 };
+            const pool = ['assault', 'defense', 'assassin', 'bastion', 'disrupter', 'specter'];
+            const aiPiece1Type = aiState.piece1 ? aiState.piece1.type : '';
+            const aiPiece2Type = aiState.piece2 ? aiState.piece2.type : '';
+            
+            if (aiState.ap >= 5 && Math.random() < 0.6) {
+                const affordable = pool.filter(type => {
+                    if (prices[type] > aiState.ap) return false;
+                    if (type === aiPiece1Type || type === aiPiece2Type) return false;
+                    return true;
+                });
+                if (affordable.length > 0) {
+                    const buyType = affordable[Math.floor(Math.random() * affordable.length)];
+                    const targetPiece = Math.random() < 0.5 ? 'piece1' : 'piece2';
+                    aiChoice = { buyType, targetPiece };
+                }
+            }
+            room.shopChoices.p2 = aiChoice;
+            resolveShopPhase(roomId);
+            return;
+        }
+
+        socket.to(roomId).emit('opponentReady', { role, isShop: true });
+
+        if (room.shopChoices.p1 && room.shopChoices.p2) {
+            resolveShopPhase(roomId);
         }
     });
 
@@ -1334,6 +1453,7 @@ function startGame(p1Id, p2Id) {
         p1Name: s1?.user?.username || `訪客-${p1Id.substring(0, 6)}`,
         p2Name: s2?.user?.username || `訪客-${p2Id.substring(0, 6)}`,
         choices: { p1: null, p2: null },
+        shopChoices: { p1: null, p2: null },
         gameState: createInitialState(validatePieces(s1?.selectedPieces), validatePieces(s2?.selectedPieces)),
         spectators: [],
         roundsCount: 0,
@@ -1372,6 +1492,72 @@ function startGame(p1Id, p2Id) {
     startRoomTimer(roomId);
 }
 
+function resolveShopPhase(roomId) {
+    const room = rooms[roomId];
+    if (!room) return;
+
+    let logs = [];
+    const prices = {
+        'disrupter': 5,
+        'assault': 6,
+        'bastion': 7,
+        'defense': 7,
+        'assassin': 8,
+        'specter': 8
+    };
+
+    const processChoice = (playerRole, playerNum, teamName) => {
+        const choice = room.shopChoices[playerRole];
+        const state = room.gameState[playerRole];
+        if (!choice || choice.buyType === 'PASS') {
+            logs.push(`${teamName}選擇跳過本次角色購買交換。`);
+            return;
+        }
+
+        const cost = prices[choice.buyType];
+        if (state.ap >= cost) {
+            state.ap -= cost;
+            const pieceKey = choice.targetPiece;
+            const oldPiece = state[pieceKey];
+            const oldType = oldPiece ? oldPiece.type : '空';
+            
+            // Re-create the piece
+            let newPiece = { type: choice.buyType, x: oldPiece.x, y: oldPiece.y };
+            if (choice.buyType === 'bastion') {
+                const dx = oldPiece.x - state.king.x;
+                const dy = oldPiece.y - state.king.y;
+                const extraOffset = getBastionExtraOffset(dx, dy, playerNum);
+                newPiece.extraX = state.king.x + extraOffset.x;
+                newPiece.extraY = state.king.y + extraOffset.y;
+            } else if (choice.buyType === 'defense') {
+                newPiece.shieldCharges = 1; // 初始 1 次充能
+            }
+
+            state[pieceKey] = newPiece;
+            logs.push(`🛒 ${teamName}花費了 ${cost} AP，將 ${getChineseName(oldType)} 更換為 ${getChineseName(choice.buyType)}！`);
+        } else {
+            logs.push(`${teamName}因 AP 不足，購買 ${getChineseName(choice.buyType)} 失敗。`);
+        }
+    };
+
+    processChoice('p1', 1, "藍方");
+    processChoice('p2', 2, "紅方");
+
+    room.gameState.isShopPhase = false;
+    room.shopChoices = { p1: null, p2: null };
+
+    const shopLog = `【商店交換階段結果】\n${logs.join('\n')}`;
+    room.battleLogs.push(shopLog);
+
+    io.to(roomId).emit('roundResolved', {
+        gameState: room.gameState,
+        log: shopLog,
+        gameOver: false
+    });
+
+    startRoomTimer(roomId);
+}
+
 function resolveGameLogic(room) {
     let state = room.gameState;
     let act1 = room.choices.p1;
@@ -1399,6 +1585,40 @@ function resolveGameLogic(room) {
         logs.push(`紅方執行行動消耗了 ${p2Cost} AP。`);
     }
 
+    // 執行防禦兵盾牌充能
+    const executeShieldCharge = (action, playerState, teamName) => {
+        if (action && typeof action === 'string' && action.startsWith('CHARGE_SHIELD_')) {
+            const pieceKey = action.split('_')[2];
+            const p = playerState[pieceKey];
+            if (p && p.type === 'defense') {
+                p.shieldCharges = Math.min(3, (p.shieldCharges || 0) + 1);
+                logs.push(`🛡️ ${teamName}防禦兵獲得 1 次充能（當前充能次數：${p.shieldCharges} 次）。`);
+            }
+        }
+    };
+    executeShieldCharge(act1, state.p1, "藍方");
+    executeShieldCharge(act2, state.p2, "紅方");
+
+    // 施放隱形技能
+    if (act1 && typeof act1 === 'string' && act1.startsWith('STEALTH_')) {
+        state.p1.stealthTurns = 3;
+        state.p1.decoyState = JSON.parse(JSON.stringify({
+            king: state.p1.king,
+            piece1: state.p1.piece1,
+            piece2: state.p1.piece2
+        }));
+        logs.push("👻 藍方幽隱行者發動【深淵迷霧】，全隊進入隱形狀態！");
+    }
+    if (act2 && typeof act2 === 'string' && act2.startsWith('STEALTH_')) {
+        state.p2.stealthTurns = 3;
+        state.p2.decoyState = JSON.parse(JSON.stringify({
+            king: state.p2.king,
+            piece1: state.p2.piece1,
+            piece2: state.p2.piece2
+        }));
+        logs.push("👻 紅方幽隱行者發動【深淵迷霧】，全隊進入隱形狀態！");
+    }
+
     // 保存 Phase 1 原本的狀態，以備變陣碰撞時還原
     const p1OrigInner = JSON.parse(JSON.stringify(state.p1));
     const p2OrigInner = JSON.parse(JSON.stringify(state.p2));
@@ -1418,13 +1638,27 @@ function resolveGameLogic(room) {
     // 處理 Phase 1 (變陣) 碰撞
     if (p1InnerMoved || p2InnerMoved) {
         let p1Collision = hasCollision(state.p1, state.p2);
+        let p2Collision = hasCollision(state.p2, state.p1);
+        
+        if (p1Collision || p2Collision) {
+            if (state.p1.stealthTurns > 0) {
+                state.p1.stealthTurns = 0;
+                state.p1.decoyState = null;
+                logs.push("💥 藍方變陣時與敵方發生碰撞，隱形狀態解除！");
+            }
+            if (state.p2.stealthTurns > 0) {
+                state.p2.stealthTurns = 0;
+                state.p2.decoyState = null;
+                logs.push("💥 紅方變陣時與敵方發生碰撞，隱形狀態解除！");
+            }
+        }
+
         if (p1Collision) {
             state.p1 = JSON.parse(JSON.stringify(p1OrigInner));
             if (p1InnerMoved) {
                 logs.push("藍方變陣位置與紅方棋子衝突，變陣被阻擋！");
             }
         }
-        let p2Collision = hasCollision(state.p2, state.p1);
         if (p2Collision) {
             state.p2 = JSON.parse(JSON.stringify(p2OrigInner));
             if (p2InnerMoved) {
@@ -1470,6 +1704,22 @@ function resolveGameLogic(room) {
 
     let p1Hit = false, p2Hit = false;
     if (!gameOver) {
+        // 攻擊破隱
+        if (act1 && typeof act1 === 'string' && (act1.startsWith('CHARGE_') || act1.startsWith('DISRUPT_') || act1 === 'CHARGE')) {
+            if (state.p1.stealthTurns > 0) {
+                state.p1.stealthTurns = 0;
+                state.p1.decoyState = null;
+                logs.push("👻 藍方發動攻勢，隱形狀態解除！");
+            }
+        }
+        if (act2 && typeof act2 === 'string' && (act2.startsWith('CHARGE_') || act2.startsWith('DISRUPT_') || act2 === 'CHARGE')) {
+            if (state.p2.stealthTurns > 0) {
+                state.p2.stealthTurns = 0;
+                state.p2.decoyState = null;
+                logs.push("👻 紅方發動攻勢，隱形狀態解除！");
+            }
+        }
+
         // Phase 2 (衝鋒 / 干擾)
         if (act1 && typeof act1 === 'string') {
             if (act1.startsWith('CHARGE_') || act1 === 'CHARGE') {
@@ -1478,7 +1728,7 @@ function resolveGameLogic(room) {
                 if (attacker && attacker.type === 'assault') {
                     let dx = attacker.x - state.p1.king.x;
                     let dy = attacker.y - state.p1.king.y;
-                    p1Hit = checkChargeHit(attacker, dx, dy, state.p2.king, state.p2);
+                    p1Hit = checkChargeHit(attacker, dx, dy, state.p2.king, state.p2, true, logs, "藍方");
                     logs.push(p1Hit ? "🔱 藍方突擊兵衝鋒，精準斬首！" : "🔱 藍方突擊兵衝鋒，但被阻擋或未命中。");
                 }
             } else if (act1.startsWith('DISRUPT_')) {
@@ -1499,7 +1749,7 @@ function resolveGameLogic(room) {
                 if (attacker && attacker.type === 'assault') {
                     let dx = attacker.x - state.p2.king.x;
                     let dy = attacker.y - state.p2.king.y;
-                    p2Hit = checkChargeHit(attacker, dx, dy, state.p1.king, state.p1);
+                    p2Hit = checkChargeHit(attacker, dx, dy, state.p1.king, state.p1, true, logs, "紅方");
                     logs.push(p2Hit ? "🔱 紅方突擊兵衝鋒，精準斬首！" : "🔱 紅方突擊兵衝鋒，但被阻擋或未命中。");
                 }
             } else if (act2.startsWith('DISRUPT_')) {
@@ -1557,6 +1807,17 @@ function resolveGameLogic(room) {
         if (p1Moved || p2Moved) {
             const p1CollidesNewP2 = hasCollision(state.p1, state.p2);
             if (p1CollidesNewP2) {
+                if (state.p1.stealthTurns > 0) {
+                    state.p1.stealthTurns = 0;
+                    state.p1.decoyState = null;
+                    logs.push("💥 藍方大移動時與敵方發生碰撞，隱形狀態解除！");
+                }
+                if (state.p2.stealthTurns > 0) {
+                    state.p2.stealthTurns = 0;
+                    state.p2.decoyState = null;
+                    logs.push("💥 紅方大移動時與敵方發生碰撞，隱形狀態解除！");
+                }
+
                 const p1CollidesOrigP2 = hasCollision(state.p1, p2BeforeMove);
                 const p2CollidesOrigP1 = hasCollision(state.p2, p1BeforeMove);
                 
@@ -1580,6 +1841,25 @@ function resolveGameLogic(room) {
                         logs.push("紅方大移動路徑發生衝突，退回原位！");
                     }
                 }
+            }
+        }
+
+        // 扣減隱形移動次數
+        const p1ReallyMoved = p1Moved && (state.p1.king.x !== p1BeforeMove.king.x || state.p1.king.y !== p1BeforeMove.king.y);
+        const p2ReallyMoved = p2Moved && (state.p2.king.x !== p2BeforeMove.king.x || state.p2.king.y !== p2BeforeMove.king.y);
+
+        if (p1ReallyMoved && state.p1.stealthTurns > 0) {
+            state.p1.stealthTurns--;
+            if (state.p1.stealthTurns === 0) {
+                state.p1.decoyState = null;
+                logs.push("👻 藍方全隊隱形效果結束，現出身形！");
+            }
+        }
+        if (p2ReallyMoved && state.p2.stealthTurns > 0) {
+            state.p2.stealthTurns--;
+            if (state.p2.stealthTurns === 0) {
+                state.p2.decoyState = null;
+                logs.push("👻 紅方全隊隱形效果結束，現出身形！");
             }
         }
 
@@ -1755,32 +2035,63 @@ function executeMove(playerState, action, playerNum) {
     }
 }
     
-function checkChargeHit(attacker, dx, dy, tKing, tPlayerState) {
+function checkChargeHit(attacker, dx, dy, tKing, tPlayerState, resolveHit = false, logs = null, teamName = "") {
     if (dx === 0 && dy === 0) return false;
     let stepX = dx === 0 ? 0 : dx / Math.abs(dx);
     let stepY = dy === 0 ? 0 : dy / Math.abs(dy);
     let cX = attacker.x + stepX; let cY = attacker.y + stepY;
 
-    // 檢查某一格是否被防禦兵或堡壘阻擋
-    const isBlockedByDefense = (x, y) => {
-        if (!tPlayerState) return false;
-        // 相容傳入單一棋子對象的舊呼叫
-        if (tPlayerState.x === x && tPlayerState.y === y) return true;
+    const getBlockStatus = (x, y) => {
+        if (!tPlayerState) return 'none';
         
         const checkPiece = (p) => {
-            if (!p) return false;
-            if (p.type === 'defense' && p.x === x && p.y === y) return true;
-            if (p.type === 'bastion') {
-                if (p.x === x && p.y === y) return true;
-                if (p.extraX === x && p.extraY === y) return true;
+            if (!p) return 'none';
+            if (p.type === 'defense' && p.x === x && p.y === y) {
+                if (p.shieldCharges && p.shieldCharges > 0) {
+                    return 'defense_block';
+                }
+                return 'none';
             }
-            return false;
+            if (p.type === 'bastion') {
+                if ((p.x === x && p.y === y) || (p.extraX === x && p.extraY === y)) {
+                    return 'bastion_block';
+                }
+            }
+            return 'none';
         };
-        return checkPiece(tPlayerState.piece1) || checkPiece(tPlayerState.piece2);
+        
+        let status1 = checkPiece(tPlayerState.piece1);
+        if (status1 !== 'none') return status1;
+        let status2 = checkPiece(tPlayerState.piece2);
+        if (status2 !== 'none') return status2;
+        return 'none';
     };
 
     while (cX >= 0 && cX <= 8 && cY >= 0 && cY <= 8) {
-        if (isBlockedByDefense(cX, cY)) return false;
+        let blockStatus = getBlockStatus(cX, cY);
+        if (blockStatus !== 'none') {
+            if (resolveHit) {
+                if (blockStatus === 'defense_block') {
+                    const p1 = tPlayerState.piece1;
+                    const p2 = tPlayerState.piece2;
+                    let targetPiece = null;
+                    if (p1 && p1.type === 'defense' && p1.x === cX && p1.y === cY) targetPiece = p1;
+                    else if (p2 && p2.type === 'defense' && p2.x === cX && p2.y === cY) targetPiece = p2;
+                    
+                    if (targetPiece) {
+                        targetPiece.shieldCharges--;
+                        if (logs) {
+                            logs.push(`🛡️ 敵方防禦兵消耗 1 次充能（剩餘 ${targetPiece.shieldCharges} 次）完美阻擋了該次衝鋒！`);
+                        }
+                    }
+                } else if (blockStatus === 'bastion_block') {
+                    if (logs) {
+                        logs.push(`🧱 敵方鋼鐵堡壘完美阻擋了該次衝鋒！`);
+                    }
+                }
+            }
+            return false;
+        }
         if (cX === tKing.x && cY === tKing.y) return true;
         cX += stepX; cY += stepY;
     }
@@ -1792,33 +2103,36 @@ function executeDisrupt(attacker, dx, dy, pState, oppState, isP2Attacker, logs, 
     let stepX = dx === 0 ? 0 : dx / Math.abs(dx);
     let stepY = dy === 0 ? 0 : dy / Math.abs(dy);
 
-    const isBlocked = (x, y) => {
-        const checkPiece = (p) => {
-            if (!p) return false;
-            if (p.type === 'defense' && p.x === x && p.y === y) return true;
-            if (p.type === 'bastion') {
-                if (p.x === x && p.y === y) return true;
-                if (p.extraX === x && p.extraY === y) return true;
-            }
-            return false;
-        };
-        return checkPiece(oppState.piece1) || checkPiece(oppState.piece2);
-    };
-
-    const isCellOccupied = (x, y) => {
-        const grids1 = getOccupiedGrids(pState);
-        const grids2 = getOccupiedGrids(oppState);
-        return grids1.some(g => g.x === x && g.y === y) || grids2.some(g => g.x === x && g.y === y);
-    };
-
+    let blockedByDefense = false;
+    let blockedByBastion = false;
+    let blockingPiece = null;
     let cX = attacker.x + stepX;
     let cY = attacker.y + stepY;
     let hitPieceKey = null;
 
     while (cX >= 0 && cX <= 8 && cY >= 0 && cY <= 8) {
-        if (isBlocked(cX, cY)) {
-            logs.push(`🌀 ${teamName}時空干擾者發射干擾波，但被${oppTeamName}防線完美阻擋！`);
-            return;
+        const checkBlock = (p) => {
+            if (!p) return 'none';
+            if (p.type === 'defense' && p.x === cX && p.y === cY) {
+                if (p.shieldCharges && p.shieldCharges > 0) return 'defense';
+            }
+            if (p.type === 'bastion') {
+                if ((p.x === cX && p.y === cY) || (p.extraX === cX && p.extraY === cY)) return 'bastion';
+            }
+            return 'none';
+        };
+
+        let b1 = checkBlock(oppState.piece1);
+        let b2 = checkBlock(oppState.piece2);
+        
+        if (b1 === 'defense' || b2 === 'defense') {
+            blockedByDefense = true;
+            blockingPiece = b1 === 'defense' ? oppState.piece1 : oppState.piece2;
+            break;
+        }
+        if (b1 === 'bastion' || b2 === 'bastion') {
+            blockedByBastion = true;
+            break;
         }
 
         if (oppState.king && cX === oppState.king.x && cY === oppState.king.y) {
@@ -1850,6 +2164,16 @@ function executeDisrupt(attacker, dx, dy, pState, oppState, isP2Attacker, logs, 
 
         cX += stepX;
         cY += stepY;
+    }
+
+    if (blockedByDefense) {
+        blockingPiece.shieldCharges--;
+        logs.push(`🌀 ${teamName}時空干擾者發射干擾波，但被${oppTeamName}防禦兵消耗 1 次充能（剩餘 ${blockingPiece.shieldCharges} 次）完美阻擋！`);
+        return;
+    }
+    if (blockedByBastion) {
+        logs.push(`🌀 ${teamName}時空干擾者發射干擾波，但被${oppTeamName}鋼鐵堡壘完美阻擋！`);
+        return;
     }
 
     if (!hitPieceKey) {
@@ -2014,8 +2338,8 @@ function generateAIAction(room) {
     const p2AssaultKey = findPieceKeyByType(p2, 'assault');
     const p1AssaultKey = findPieceKeyByType(p1, 'assault');
 
-    // 1. 檢查 AI 是否能利用突擊兵斬首玩家國王 (需要 3 AP)
-    if (ap >= 3 && p2AssaultKey) {
+    // 1. 檢查 AI 是否能利用突擊兵斬首玩家國王 (需要 3 AP) - 隱形期間無法攻擊
+    if (ap >= 3 && p2AssaultKey && !(p2.stealthTurns > 0)) {
         const attacker = p2[p2AssaultKey];
         let dx = attacker.x - p2.king.x;
         let dy = attacker.y - p2.king.y;
@@ -2042,14 +2366,25 @@ function generateAIAction(room) {
     // 3. 普通決策
     const rand = Math.random();
     
-    // 3.1 嘗試衝鋒或干擾 (如果有相應兵種)
+    // 3.1 嘗試衝鋒、干擾、隱形或防禦兵充能 (如果有相應兵種)
     if (rand < 0.25) {
-        if (ap >= 3 && p2AssaultKey) {
+        if (ap >= 3 && p2AssaultKey && !(p2.stealthTurns > 0)) {
             return `CHARGE_${p2AssaultKey}`;
         }
         const p2DisrupterKey = findPieceKeyByType(p2, 'disrupter');
-        if (ap >= 2 && p2DisrupterKey) {
+        if (ap >= 2 && p2DisrupterKey && !(p2.stealthTurns > 0)) {
             return `DISRUPT_${p2DisrupterKey}`;
+        }
+        const p2SpecterKey = findPieceKeyByType(p2, 'specter');
+        if (ap >= 3 && p2SpecterKey && (!p2.stealthTurns || p2.stealthTurns === 0)) {
+            return `STEALTH_${p2SpecterKey}`;
+        }
+        const p2DefenseKey = findPieceKeyByType(p2, 'defense');
+        if (p2DefenseKey) {
+            const shieldPiece = p2[p2DefenseKey];
+            if (ap >= 2 && (!shieldPiece.shieldCharges || shieldPiece.shieldCharges < 3)) {
+                return `CHARGE_SHIELD_${p2DefenseKey}`;
+            }
         }
     }
     

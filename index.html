@@ -16,7 +16,7 @@
     </div>
 
     <div class="game-container">
-        <h1>MATRIX DUEL <span class="version-badge">v1.02</span></h1>
+        <h1>MATRIX DUEL <span class="version-badge">v1.04</span></h1>
         
         <div id="lobby" class="panel">
             <div class="lobby-header-row">
@@ -69,6 +69,7 @@
                             <option value="assassin">影曜刺客 (Assassin)</option>
                             <option value="bastion">鋼鐵堡壘 (Bastion)</option>
                             <option value="disrupter">時空干擾者 (Disrupter)</option>
+                            <option value="specter">幽隱行者 (Specter)</option>
                         </select>
                     </div>
                     <div class="selector-group">
@@ -79,6 +80,7 @@
                             <option value="assassin">影曜刺客 (Assassin)</option>
                             <option value="bastion">鋼鐵堡壘 (Bastion)</option>
                             <option value="disrupter">時空干擾者 (Disrupter)</option>
+                            <option value="specter">幽隱行者 (Specter)</option>
                         </select>
                     </div>
                 </div>
@@ -176,7 +178,18 @@
                 <h3>📢 歷次更新改動 (Changelog)</h3>
                 <div class="changelog-list">
                     <div class="changelog-item">
-                        <span class="changelog-version">v1.02 (當前版本)</span>
+                        <span class="changelog-version">v1.04 (當前版本)</span>
+                        <span class="changelog-date">2026-06-18</span>
+                        <ul>
+                            <li><strong>🛡️ 棋子視覺重構 (去除文字)</strong>：移除了棋盤上所有棋子的文字標籤，僅保留精美且高質感的棋子設計造型，使戰術畫面更為簡潔沉浸。</li>
+                            <li><strong>📖 規則圖鑑化</strong>：在「遊戲規則說明」中嵌入了與棋盤一致的精美 SVG 造型圖鑑，方便玩家隨時查閱造型所對應的兵種與能力。</li>
+                            <li><strong>👻 隱形平衡調整</strong>：全隊處於「深淵迷霧（隱形）」狀態中時，<strong>無法進行任何攻擊（衝鋒/干擾）</strong>，只能執行國王大移動或變陣，大幅提升遊戲的博弈平衡。</li>
+                            <li><strong>🛒 商店與角色交換機制 (v1.03)</strong>：每 15 回合進入商店交換階段，可消耗 AP 購買其他角色與場上現有部隊交換（依強度定價 5 ~ 8 AP，不可重複兵種）。</li>
+                            <li><strong>⚡ 防禦兵充能盾牌 (v1.03)</strong>：改為 AP 充能制（每次消耗 2 AP，上限 3 次）。0充能盾牌呈灰色且無防禦力，敵方攻擊會直接穿透；1藍/2紫/3金。</li>
+                        </ul>
+                    </div>
+                    <div class="changelog-item">
+                        <span class="changelog-version">v1.02</span>
                         <span class="changelog-date">2026-06-11</span>
                         <ul>
                             <li><strong>🤝 即時好友系統實作</strong>：新增完整的好友系統。支援以用戶名搜尋並發送好友申請、待確認邀請通知紅點、以及刪除好友。</li>
@@ -279,27 +292,148 @@
                 
                 <div class="rules-section">
                     <h3>🛡️ 兵種能力 (5種選2種，不可重複)</h3>
-                    <ul>
-                        <li><strong>國王 (King - 👑)</strong>：
-                             <br>• <strong>方陣核心</strong>：其他兩名部隊成員必須永遠待在國王周圍的 3x3 範圍內。
-                             <br>• <strong>移動限制</strong>：不可重疊於其他棋子。若位移碰撞，該次移動會被退回。
+                    <ul style="list-style: none; padding-left: 0;">
+                        <li style="display: flex; align-items: flex-start; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 15px;">
+                            <div style="width: 45px; height: 45px; min-width: 45px; margin-right: 15px; background: rgba(59, 130, 246, 0.1); border-radius: 8px; padding: 2px; border: 1px solid rgba(59, 130, 246, 0.2);">
+                                <svg viewBox="0 0 100 100" style="width: 100%; height: 100%;">
+                                    <circle cx="50" cy="50" r="42" stroke="#3b82f6" stroke-width="1.5" fill="none" opacity="0.2" />
+                                    <path d="M 25,72 L 25,36 L 37.5,50 L 50,22 L 62.5,50 L 75,36 L 75,72 Z" fill="#3b82f6" opacity="0.9" />
+                                    <line x1="25" y1="72" x2="75" y2="72" stroke="#ffffff" stroke-width="3.5" />
+                                    <line x1="25" y1="66" x2="75" y2="66" stroke="#3b82f6" stroke-width="2.5" />
+                                    <circle cx="25" cy="36" r="3.5" fill="#ffffff" />
+                                    <circle cx="50" cy="22" r="4.5" fill="#ffffff" />
+                                    <circle cx="75" cy="36" r="3.5" fill="#ffffff" />
+                                    <circle cx="50" cy="52" r="5" fill="#ffffff" />
+                                </svg>
+                            </div>
+                            <div style="flex: 1;">
+                                <strong style="font-size: 1rem; color: #f8fafc;">國王 (King - 👑)</strong>
+                                <div style="margin-top: 5px; font-size: 0.85rem; color: #cbd5e1; line-height: 1.5;">
+                                    • <strong>方陣核心</strong>：其他兩名部隊成員必須永遠待在國王周圍的 3x3 範圍內。
+                                    <br>• <strong>移動限制</strong>：不可重疊於其他棋子。若位移碰撞，該次移動會被退回。
+                                </div>
+                            </div>
                         </li>
-                        <li><strong>突擊兵 (Assault - 🔱)</strong>：
-                            <br>• <strong>直線衝鋒</strong>：沿「國王 ➔ 突擊兵」的射線方向發動整條直線刺殺。命中敵方國王即勝利，衝鋒後自動歸隊。
+                        
+                        <li style="display: flex; align-items: flex-start; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 15px;">
+                            <div style="width: 45px; height: 45px; min-width: 45px; margin-right: 15px; background: rgba(59, 130, 246, 0.1); border-radius: 8px; padding: 2px; border: 1px solid rgba(59, 130, 246, 0.2);">
+                                <svg viewBox="0 0 100 100" style="width: 100%; height: 100%;">
+                                    <circle cx="50" cy="50" r="42" stroke="#3b82f6" stroke-width="1.5" fill="none" opacity="0.2" />
+                                    <polygon points="50,13 65,45 50,38 35,45" fill="#3b82f6" opacity="0.9" />
+                                    <line x1="50" y1="38" x2="50" y2="84" stroke="#3b82f6" stroke-width="3.5" />
+                                    <line x1="50" y1="13" x2="50" y2="65" stroke="#ffffff" stroke-width="2" />
+                                    <path d="M 32,46 Q 50,54 68,46" fill="none" stroke="#ffffff" stroke-width="2.5" />
+                                    <path d="M 42,42 L 30,52 M 58,42 L 70,52" stroke="#3b82f6" stroke-width="2.2" />
+                                </svg>
+                            </div>
+                            <div style="flex: 1;">
+                                <strong style="font-size: 1rem; color: #f8fafc;">突擊兵 (Assault - 🔱)</strong>
+                                <div style="margin-top: 5px; font-size: 0.85rem; color: #cbd5e1; line-height: 1.5;">
+                                    • <strong>直線衝鋒</strong>：沿「國王 ➔ 突擊兵」的射線方向發動整條直線刺殺。命中敵方國王即勝利，衝鋒後自動歸隊。
+                                </div>
+                            </div>
                         </li>
-                        <li><strong>防禦兵 (Defense - 🛡️)</strong>：
-                            <br>• <strong>鐵壁守護</strong>：若擋在敵方衝鋒（突擊或干擾）路徑上，可完美阻擋該次效果。<strong>在此版本中，防禦兵具有神聖護甲，遭受任何突擊均不會被消滅。</strong>
+
+                        <li style="display: flex; align-items: flex-start; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 15px;">
+                            <div style="width: 45px; height: 45px; min-width: 45px; margin-right: 15px; background: rgba(59, 130, 246, 0.1); border-radius: 8px; padding: 2px; border: 1px solid rgba(59, 130, 246, 0.2);">
+                                <svg viewBox="0 0 100 100" style="width: 100%; height: 100%;">
+                                    <circle cx="50" cy="50" r="42" stroke="#3b82f6" stroke-width="1.5" fill="none" opacity="0.2" />
+                                    <path d="M 22,22 L 78,22 C 78,55 50,85 50,85 C 50,85 22,55 22,22 Z" stroke="#3b82f6" stroke-width="3.5" fill="none" />
+                                    <path d="M 29,28 L 71,28 C 71,51 50,74 50,74 C 50,74 29,51 29,28 Z" fill="#3b82f6" opacity="0.8" />
+                                    <line x1="50" y1="22" x2="50" y2="74" stroke="#ffffff" stroke-width="2.5" />
+                                    <path d="M 29,40 L 71,40" stroke="#ffffff" stroke-width="1.5" opacity="0.6" />
+                                </svg>
+                            </div>
+                            <div style="flex: 1;">
+                                <strong style="font-size: 1rem; color: #f8fafc;">防禦兵 (Defense - 🛡️)</strong>
+                                <div style="margin-top: 5px; font-size: 0.85rem; color: #cbd5e1; line-height: 1.5;">
+                                    • <strong>充能盾牌 (全新重構)</strong>：不再能無限阻擋！必須在己方回合點選防禦兵消耗 <strong>2 AP</strong> 進行充能。盾牌最多可儲存 <strong>3 次</strong> 充能（初始贈送 1 次），每成功阻擋一次衝鋒或干擾會消耗 1 次充能。若充能為 0，盾牌失效，敵方攻擊將會直接穿透防禦兵。
+                                    <br>• <strong>色彩識別</strong>：盾牌充能狀態純由外觀顏色區分（<strong>0次為灰色、1次為藍色、2次為紫色、3次為金色</strong>）。
+                                </div>
+                            </div>
                         </li>
-                        <li><strong>影曜刺客 (Assassin - 🗡️)</strong>：
-                            <br>• <strong>超凡變陣</strong>：無法進行衝鋒，但變陣範圍擴大至國王周圍的 5x5 範圍。
-                             <br>• <strong>近身刺殺</strong>：變陣階段結束時，若刺客位於敵方國王周圍的相鄰一格（含斜對角共 8 格），則立刻擊殺敵王獲勝！優先權高於衝鋒和大移動。
+
+                        <li style="display: flex; align-items: flex-start; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 15px;">
+                            <div style="width: 45px; height: 45px; min-width: 45px; margin-right: 15px; background: rgba(59, 130, 246, 0.1); border-radius: 8px; padding: 2px; border: 1px solid rgba(59, 130, 246, 0.2);">
+                                <svg viewBox="0 0 100 100" style="width: 100%; height: 100%;">
+                                    <circle cx="50" cy="50" r="42" stroke="#3b82f6" stroke-width="1.5" fill="none" opacity="0.2" />
+                                    <path d="M 50,15 L 60,45 L 50,55 L 40,45 Z" fill="#c084fc" opacity="0.9" />
+                                    <line x1="50" y1="15" x2="50" y2="55" stroke="#ffffff" stroke-width="1.5" />
+                                    <path d="M 33,55 C 40,53 60,53 67,55 L 63,60 C 55,58 45,58 37,60 Z" fill="#3b82f6" />
+                                    <rect x="47" y="60" width="6" height="20" rx="3" fill="#ffffff" />
+                                    <circle cx="50" cy="83" r="5" fill="#3b82f6" />
+                                </svg>
+                            </div>
+                            <div style="flex: 1;">
+                                <strong style="font-size: 1rem; color: #f8fafc;">影曜刺客 (Assassin - 🗡️)</strong>
+                                <div style="margin-top: 5px; font-size: 0.85rem; color: #cbd5e1; line-height: 1.5;">
+                                    • <strong>超凡變陣</strong>：無法進行衝鋒，但變陣範圍擴大至國王周圍的 5x5 範圍。
+                                    <br>• <strong>近身刺殺</strong>：變陣階段結束時，若刺客位於敵方國王周圍的相鄰一格（含斜對角共 8 格），則立刻擊殺敵王獲勝！優先權高於衝鋒和大移動。
+                                </div>
+                            </div>
                         </li>
-                        <li><strong>鋼鐵堡壘 (Bastion - 🧱)</strong>：
-                            <br>• <strong>雙格重裝</strong>：體型巨大，同時佔據變陣範圍內相鄰的兩個格子，兩格皆可阻擋衝鋒。<strong>同防禦兵，遭受任何突擊均不會被消滅。</strong>
-                            <br>• <strong>笨重限制</strong>：無法與己方部隊執行「互換變陣」。若任何一格大移動移出 9x9 棋盤邊界或發生碰撞，移動會被阻擋。
+
+                        <li style="display: flex; align-items: flex-start; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 15px;">
+                            <div style="width: 45px; height: 45px; min-width: 45px; margin-right: 15px; background: rgba(59, 130, 246, 0.1); border-radius: 8px; padding: 2px; border: 1px solid rgba(59, 130, 246, 0.2);">
+                                <svg viewBox="0 0 100 100" style="width: 100%; height: 100%;">
+                                    <circle cx="50" cy="50" r="42" stroke="#3b82f6" stroke-width="1.5" fill="none" opacity="0.2" />
+                                    <path d="M 20,25 L 80,25 L 80,75 L 50,85 L 20,75 Z" fill="#3b82f6" opacity="0.85" />
+                                    <path d="M 20,25 L 20,35 L 30,35 L 30,25 L 40,25 L 40,35 L 50,35 L 50,25 L 60,25 L 60,35 L 70,35 L 70,25 L 80,25 L 80,35" fill="none" stroke="#ffffff" stroke-width="2.5" />
+                                    <polygon points="50,45 62,55 50,70 38,55" fill="#f59e0b" stroke="#ffffff" stroke-width="1.5" />
+                                    <line x1="20" y1="50" x2="80" y2="50" stroke="#ffffff" stroke-width="2" opacity="0.6" />
+                                    <line x1="20" y1="65" x2="80" y2="65" stroke="#ffffff" stroke-width="2" opacity="0.6" />
+                                </svg>
+                            </div>
+                            <div style="flex: 1;">
+                                <strong style="font-size: 1rem; color: #f8fafc;">鋼鐵堡壘 (Bastion - 🧱)</strong>
+                                <div style="margin-top: 5px; font-size: 0.85rem; color: #cbd5e1; line-height: 1.5;">
+                                    • <strong>雙格重裝</strong>：體型巨大，同時佔據變陣範圍內相鄰的兩個格子，兩格皆可阻擋衝鋒。<strong>遭受任何突擊均不會被消滅。</strong>
+                                    <br>• <strong>笨重限制</strong>：無法與己方部隊執行「互換變陣」。若任何一格大移動移出 9x9 棋盤邊界或發生碰撞，移動會被阻擋。
+                                </div>
+                            </div>
                         </li>
-                        <li><strong>時空干擾者 (Disrupter - 🌀)</strong>：
-                            <br>• <strong>時空放逐</strong>：朝「國王 ➔ 干擾者」射線發射時空干擾波。命中敵方任何棋子時，將其隨機傳送至敵王周圍 3x3 的空格（被防禦兵或堡壘擋住則無效）。若命中敵王，敵王會在其 3x3 內隨機位移 1 格。不具擊殺能力，但能徹底打亂對方防線。
+
+                        <li style="display: flex; align-items: flex-start; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 15px;">
+                            <div style="width: 45px; height: 45px; min-width: 45px; margin-right: 15px; background: rgba(59, 130, 246, 0.1); border-radius: 8px; padding: 2px; border: 1px solid rgba(59, 130, 246, 0.2);">
+                                <svg viewBox="0 0 100 100" style="width: 100%; height: 100%;">
+                                    <circle cx="50" cy="50" r="42" stroke="#3b82f6" stroke-width="1.5" fill="none" opacity="0.2" />
+                                    <path d="M 50,15 A 35,35 0 0,1 85,50 A 35,35 0 0,1 50,85 A 35,35 0 0,1 15,50 A 35,35 0 0,1 50,15 Z" fill="none" stroke="#06b6d4" stroke-width="3" stroke-dasharray="15, 10" />
+                                    <path d="M 50,25 A 25,25 0 0,0 25,50 A 25,25 0 0,0 50,75 A 25,25 0 0,0 75,50 A 25,25 0 0,0 50,25 Z" fill="none" stroke="#3b82f6" stroke-width="2" stroke-dasharray="20, 8" />
+                                    <circle cx="50" cy="50" r="14" fill="#06b6d4" opacity="0.9" />
+                                    <circle cx="50" cy="50" r="6" fill="#ffffff" />
+                                    <line x1="50" y1="25" x2="50" y2="35" stroke="#ffffff" stroke-width="2" />
+                                    <line x1="50" y1="65" x2="50" y2="75" stroke="#ffffff" stroke-width="2" />
+                                    <line x1="25" y1="50" x2="35" y2="50" stroke="#ffffff" stroke-width="2" />
+                                    <line x1="65" y1="50" x2="75" y2="50" stroke="#ffffff" stroke-width="2" />
+                                </svg>
+                            </div>
+                            <div style="flex: 1;">
+                                <strong style="font-size: 1rem; color: #f8fafc;">時空干擾者 (Disrupter - 🌀)</strong>
+                                <div style="margin-top: 5px; font-size: 0.85rem; color: #cbd5e1; line-height: 1.5;">
+                                    • <strong>時空放逐</strong>：朝「國王 ➔ 干擾者」射線發射時空干擾波。命中敵方任何棋子時，將其隨機傳送至敵王周圍 3x3 的空格（被防禦兵或堡壘擋住則無效）。
+                                </div>
+                            </div>
+                        </li>
+
+                        <li style="display: flex; align-items: flex-start; margin-bottom: 10px; padding-bottom: 5px;">
+                            <div style="width: 45px; height: 45px; min-width: 45px; margin-right: 15px; background: rgba(59, 130, 246, 0.1); border-radius: 8px; padding: 2px; border: 1px solid rgba(59, 130, 246, 0.2);">
+                                <svg viewBox="0 0 100 100" style="width: 100%; height: 100%;">
+                                    <circle cx="50" cy="50" r="42" stroke="#3b82f6" stroke-width="1.5" fill="none" opacity="0.2" />
+                                    <path d="M 50,15 C 32,15 30,35 30,50 C 30,62 25,75 25,80 C 35,76 43,84 50,80 C 57,84 65,76 75,80 C 75,75 70,62 70,50 C 70,35 68,15 50,15 Z" fill="#a855f7" opacity="0.85" />
+                                    <ellipse cx="42" cy="42" rx="4" ry="6" fill="#ffffff" />
+                                    <ellipse cx="58" cy="42" rx="4" ry="6" fill="#ffffff" />
+                                    <path d="M 38,62 Q 50,70 62,62" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" />
+                                </svg>
+                            </div>
+                            <div style="flex: 1;">
+                                <strong style="font-size: 1rem; color: #f8fafc;">幽隱行者 (Specter - 👻)</strong>
+                                <div style="margin-top: 5px; font-size: 0.85rem; color: #cbd5e1; line-height: 1.5;">
+                                    • <strong>深淵迷霧</strong>：消耗 3 AP，施放後使己方全隊進入隱形狀態 3 次國王移動，產生幻影殘像欺敵。
+                                    <br>• <strong>破隱機制</strong>：隱形移動次數用盡，或與敵方棋子發生碰撞時，隱形會立刻解除。
+                                    <br>• <strong>隱身限制 (全新限制)</strong>：在隱形期間，<strong>全隊無法發動任何攻擊（衝鋒或干擾）</strong>，只能進行大移動或變陣！
+                                    <br>• <strong>虛空交錯</strong>：在隱形期間，變陣時可以穿透敵方棋子（結束點不能重疊）。
+                                </div>
+                            </div>
                         </li>
                     </ul>
                 </div>
@@ -358,6 +492,38 @@
             <div class="invite-modal-actions" style="display: flex; gap: 10px; margin-top: 15px;">
                 <button onclick="respondFriendInvite(true)" class="accept-invite-btn" style="flex: 1; background: #10b981; padding: 10px; border-radius: 6px;">接受 ⚔️</button>
                 <button onclick="respondFriendInvite(false)" class="decline-invite-btn" style="flex: 1; background: #ef4444; padding: 10px; border-radius: 6px;">拒絕 ❌</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 商店交換彈窗 -->
+    <div id="shop-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content shop-modal-content" style="max-width: 550px;">
+            <h2 style="color: #fbbf24; text-align: center; margin-top: 0; font-size: 1.3rem;">🛒 商店角色交換階段 (每 15 回合)</h2>
+            <p style="font-size: 0.85rem; color: #94a3b8; text-align: center; margin-bottom: 15px;">
+                您可以花費 AP 購買以下角色，並選擇與您現有的第一或第二部隊進行交換。
+            </p>
+            <div style="font-size: 0.9rem; text-align: center; margin-bottom: 15px; color: #fbbf24; font-weight: bold;" id="shop-my-ap">
+                您當前的 AP: -
+            </div>
+            
+            <div class="shop-grid" id="shop-grid-container" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px;">
+                <!-- 將由 JavaScript 動態生成 -->
+            </div>
+            
+            <div class="shop-target-select" style="display: flex; justify-content: center; gap: 20px; margin-bottom: 20px; align-items: center;">
+                <span style="font-size: 0.9rem; color: #e2e8f0;">替換目標：</span>
+                <label style="color: #e2e8f0; font-size: 0.9rem; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                    <input type="radio" name="shopTarget" value="piece1" checked style="accent-color: #fbbf24;"> 第一部隊
+                </label>
+                <label style="color: #e2e8f0; font-size: 0.9rem; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                    <input type="radio" name="shopTarget" value="piece2" style="accent-color: #fbbf24;"> 第二部隊
+                </label>
+            </div>
+            
+            <div style="display: flex; gap: 12px;">
+                <button onclick="submitShopBuy()" class="primary-btn" id="shop-confirm-btn" style="flex: 1; padding: 12px; font-weight: bold; background: linear-gradient(135deg, #fbbf24, #d97706); color: #000; text-shadow: none;">確認購買並交換</button>
+                <button onclick="submitShopPass()" class="ai-btn" style="flex: 1; padding: 12px; font-weight: bold; background: #334155;">跳過 / 不交換</button>
             </div>
         </div>
     </div>
