@@ -71,6 +71,22 @@ try {
 
 let matchmakingQueue = []; // 元素為 { id: socket.id, time: Date.now() }
 let rooms = {};
+
+// 再戰邀請：socket.id -> { opponentId, time }，雙方都點「再戰一場」才開局（提案 3）
+let rematchRequests = {};
+const REMATCH_REQUEST_TTL_MS = 60000;
+
+// 排隊無人超過此時間，通知前端詢問是否改打電腦 AI（提案 1：冷啟動不再死等）
+const QUEUE_AI_TIMEOUT_MS = 18000;
+
+// 清除某個 socket 的排隊轉 AI 計時器（配對成功 / 離開排隊 / 斷線時呼叫）
+function clearQueueAiTimer(socketId) {
+    const s = io.sockets.sockets.get(socketId);
+    if (s && s.queueAiTimer) {
+        clearTimeout(s.queueAiTimer);
+        s.queueAiTimer = null;
+    }
+}
 let onlineUsers = {}; // 對照 userId -> socket.id
 
 // 廣播目前的排隊狀況給大廳所有人
@@ -519,15 +535,42 @@ io.use(async (socket, next) => {
                     };
                     console.log(`會員玩家連線已驗證: ${socket.user.username} (MMR: ${socket.user.mmr})`);
                 } else {
-                    console.log(`已登入但找不到 Profile 記錄，嘗試以 Auth 資料填寫`);
-                    // 萬一 Trigger 還沒寫入，降級回 Auth 資訊
-                    socket.user = {
+                    console.log(`已登入但找不到 Profile 記錄，嘗試以 Auth 資料建立`);
+                    // 若 Supabase 端沒有 Trigger 自動建立 profile，就在這裡補建一筆，
+                    // 否則之後的戰績 / Elo 更新會因找不到該列而失敗，排行榜也抓不到他。
+                    // 欄位皆為程式內其他地方實際使用的 profiles 欄位（id / username /
+                    // avatar_url / wins / losses / mmr），沒有憑空新增的欄位。
+                    const newProfile = {
                         id: user.id,
                         username: user.user_metadata?.full_name || user.user_metadata?.name || '會員玩家',
-                        avatarUrl: user.user_metadata?.avatar_url || '',
+                        avatar_url: user.user_metadata?.avatar_url || '',
                         wins: 0,
                         losses: 0,
-                        mmr: 900,
+                        mmr: 900
+                    };
+                    const { error: insertError } = await supabase
+                        .from('profiles')
+                        .insert(newProfile);
+                    if (insertError) {
+                        // 可能是 Trigger 已同時建立（重複主鍵）或其他原因，降級回 Auth 資訊；
+                        // 詳細原因請到 Supabase 後台的 profiles 表 / Logs 確認。
+                        console.error("建立 Profile 記錄失敗（可能已有 Trigger 建立，請在 Supabase 確認）:", insertError);
+                    } else {
+                        console.log(`已為 ${newProfile.username} 建立 Profile 記錄`);
+                    }
+                    // 再查一次：若 Trigger 或剛才的 insert 已建立，就以資料庫的記錄為準
+                    const { data: createdProfile } = await supabase
+                        .from('profiles')
+                        .select('*')
+                        .eq('id', user.id)
+                        .single();
+                    socket.user = {
+                        id: user.id,
+                        username: createdProfile?.username || newProfile.username,
+                        avatarUrl: createdProfile?.avatar_url || newProfile.avatar_url,
+                        wins: createdProfile?.wins ?? 0,
+                        losses: createdProfile?.losses ?? 0,
+                        mmr: createdProfile?.mmr ?? 900,
                         isGuest: false
                     };
                 }
@@ -1009,6 +1052,17 @@ io.on('connection', (socket) => {
             } else {
                 matchmakingQueue.push({ id: socket.id, time: Date.now() });
                 broadcastQueueStatus();
+                // 排隊逾時仍無人：通知前端詢問是否改打電腦 AI，不直接踢出排隊
+                if (socket.queueAiTimer) clearTimeout(socket.queueAiTimer);
+                socket.queueAiTimer = setTimeout(() => {
+                    socket.queueAiTimer = null;
+                    if (!matchmakingQueue.some(p => p.id === socket.id)) return;
+                    socket.emit('queueTimeout', {
+                        waitedMs: QUEUE_AI_TIMEOUT_MS,
+                        onlineCount: io.engine.clientsCount,
+                        queueCount: matchmakingQueue.length
+                    });
+                }, QUEUE_AI_TIMEOUT_MS);
             }
         } 
         // 如果是指定點擊看板上的某人匹配
@@ -1025,8 +1079,50 @@ io.on('connection', (socket) => {
 
     // 取消匹配（回到大廳）
     socket.on('leaveMatchmaking', () => {
+        clearQueueAiTimer(socket.id);
         matchmakingQueue = matchmakingQueue.filter(p => p.id !== socket.id);
         broadcastQueueStatus();
+    });
+
+    // ---- 3. 結算再戰一場（雙方都點才開局，沿用原配對與陣容） ----
+    socket.on('requestRematch', () => {
+        const opponentId = socket.lastMatchOpponent;
+        const unavailable = (reason) => socket.emit('rematchUnavailable', { reason });
+        if (!opponentId) return unavailable('找不到上一場對手，請重新尋找對手。');
+        const opp = io.sockets.sockets.get(opponentId);
+        if (!opp || opp.lastMatchOpponent !== socket.id) {
+            return unavailable('對方已離線或已返回大廳，請重新尋找對手。');
+        }
+        // 任一方已進入另一場對局或排隊，就不再配回同一人
+        const isBusy = (id) =>
+            Object.values(rooms).some(r => r.p1 === id || r.p2 === id) ||
+            matchmakingQueue.some(p => p.id === id);
+        if (isBusy(opponentId)) return unavailable('對方已進入另一場對局，請重新尋找對手。');
+        if (isBusy(socket.id)) return unavailable('你已進入另一場對局，請先完成對局。');
+
+        rematchRequests[socket.id] = { opponentId, time: Date.now() };
+        const oppReq = rematchRequests[opponentId];
+        if (oppReq && oppReq.opponentId === socket.id && Date.now() - oppReq.time < REMATCH_REQUEST_TTL_MS) {
+            // 雙方都想再戰：同陣容直接再排一次（沿用 startGame，仍為匹配局、計 Elo）
+            delete rematchRequests[socket.id];
+            delete rematchRequests[opponentId];
+            startGame(socket.id, opponentId);
+        } else {
+            // 只先通知對方，對方在結算畫面點「再戰一場」才會開局
+            opp.emit('rematchOffer', { username: socket.user?.username || '對方' });
+        }
+    });
+
+    // 關閉結算畫面 / 返回大廳時，取消自己的再戰邀請與上一場對手紀錄
+    socket.on('cancelRematch', () => {
+        const opponentId = socket.lastMatchOpponent;
+        delete rematchRequests[socket.id];
+        socket.lastMatchOpponent = null;
+        if (opponentId && rematchRequests[opponentId]?.opponentId === socket.id) {
+            delete rematchRequests[opponentId];
+            const opp = io.sockets.sockets.get(opponentId);
+            if (opp) opp.emit('rematchUnavailable', { reason: '對方已返回大廳，請重新尋找對手。' });
+        }
     });
 
     // ---- 2. 好友房間 ----
@@ -1394,6 +1490,16 @@ io.on('connection', (socket) => {
 
     // 離開房間/斷線處理
     socket.on('disconnect', () => {
+        clearQueueAiTimer(socket.id);
+        // 斷線：清除自己的再戰邀請，並通知正在等他再戰的對手
+        delete rematchRequests[socket.id];
+        for (const requesterId in rematchRequests) {
+            if (rematchRequests[requesterId].opponentId === socket.id) {
+                delete rematchRequests[requesterId];
+                const requester = io.sockets.sockets.get(requesterId);
+                if (requester) requester.emit('rematchUnavailable', { reason: '對方已離線，請重新尋找對手。' });
+            }
+        }
         if (socket.user && !socket.user.isGuest) {
             delete onlineUsers[socket.user.id];
             notifyFriendsStatus(socket.user.id, false);
@@ -1443,6 +1549,15 @@ function startGame(p1Id, p2Id) {
     const roomId = `match_${Date.now()}`;
     const s1 = io.sockets.sockets.get(p1Id);
     const s2 = io.sockets.sockets.get(p2Id);
+
+    // 雙方已配對成功，清除排隊轉 AI 計時器
+    clearQueueAiTimer(p1Id);
+    clearQueueAiTimer(p2Id);
+    // 記下上一場對手，供結算畫面的「再戰一場」使用；再戰邀請一併清除
+    delete rematchRequests[p1Id];
+    delete rematchRequests[p2Id];
+    if (s1) s1.lastMatchOpponent = p2Id;
+    if (s2) s2.lastMatchOpponent = p1Id;
 
     io.sockets.sockets.get(p1Id).join(roomId);
     io.sockets.sockets.get(p2Id).join(roomId);
@@ -2100,6 +2215,11 @@ function checkChargeHit(attacker, dx, dy, tKing, tPlayerState, resolveHit = fals
 
 function executeDisrupt(attacker, dx, dy, pState, oppState, isP2Attacker, logs, teamName, oppTeamName) {
     if (dx === 0 && dy === 0) return;
+    // 判斷某格是否被任一方棋子佔據（傳送部隊時用來找國王周圍的空格）
+    const isCellOccupied = (x, y) => {
+        const occupied = [...getOccupiedGrids(pState), ...getOccupiedGrids(oppState)];
+        return occupied.some(g => g.x === x && g.y === y);
+    };
     let stepX = dx === 0 ? 0 : dx / Math.abs(dx);
     let stepY = dy === 0 ? 0 : dy / Math.abs(dy);
 

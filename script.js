@@ -15,6 +15,13 @@ let controlsLocked = false;
 let timerInterval = null;
 let localHistory = [];
 
+// 排隊轉 AI 用：目前在線人數、已等待秒數、等待文字計時器、改打 AI 的再次詢問計時器
+let onlineCount = 0;
+let matchmakingWaitSeconds = 0;
+let matchmakingWaitInterval = null;
+let matchmakingAiPromptTimer = null;
+const QUEUE_AI_WAIT_SECONDS = 18; // 與後端 QUEUE_AI_TIMEOUT_MS 一致
+
 // ---- Socket 連線與監聽器重構 ----
 function initSocket(initialToken = null) {
     if (socket) {
@@ -43,6 +50,9 @@ function toggleRules(show) {
 }
 
 function backToLobby() {
+    // 離開大廳等待狀態：停止排隊等待計時與改打 AI 的再次詢問
+    stopMatchmakingTimer();
+
     // 如果正在觀戰，通知後端離開觀戰
     if (socket && myRole === 'spectator') {
         socket.emit('leaveSpectating', currentRoomId);
@@ -78,6 +88,50 @@ function backToLobby() {
 }
 
 // ---- 動態看板匹配 ----
+function updateMatchmakingStatus() {
+    const statusEl = document.getElementById('lobby-status');
+    if (!statusEl) return;
+    statusEl.innerText = `進入隊列，等待對手中...（已等待 ${matchmakingWaitSeconds} 秒，目前在線 ${onlineCount} 人）`;
+}
+
+function stopMatchmakingTimer() {
+    if (matchmakingWaitInterval) {
+        clearInterval(matchmakingWaitInterval);
+        matchmakingWaitInterval = null;
+    }
+    if (matchmakingAiPromptTimer) {
+        clearTimeout(matchmakingAiPromptTimer);
+        matchmakingAiPromptTimer = null;
+    }
+}
+
+function startMatchmakingTimer() {
+    stopMatchmakingTimer();
+    matchmakingWaitSeconds = 0;
+    updateMatchmakingStatus();
+    matchmakingWaitInterval = setInterval(() => {
+        matchmakingWaitSeconds += 1;
+        updateMatchmakingStatus();
+    }, 1000);
+}
+
+// 排隊逾時仍無人：詢問是否改打電腦 AI；拒絕就繼續排隊，18 秒後再問一次
+function promptSwitchToAI(data) {
+    // 正在對局中就不詢問（以遊戲畫面是否顯示為準；currentRoomId / isGameOver
+    // 在返回大廳後仍保留上一場的值，不能拿來判斷）
+    if (!socket || document.getElementById('game-stage').style.display === 'block') return;
+    stopMatchmakingTimer();
+    const waited = data?.waitedMs ? Math.round(data.waitedMs / 1000) : QUEUE_AI_WAIT_SECONDS;
+    const online = data?.onlineCount ?? onlineCount;
+    if (confirm(`排隊已超過 ${waited} 秒，目前在線 ${online} 人、沒有其他玩家在排隊，要不要先打電腦 AI？\n（AI 局為單人練習，不計 Elo 積分）`)) {
+        socket.emit('leaveMatchmaking');
+        startAIGame();
+    } else {
+        startMatchmakingTimer();
+        matchmakingAiPromptTimer = setTimeout(() => promptSwitchToAI(data), QUEUE_AI_WAIT_SECONDS * 1000);
+    }
+}
+
 function startMatchmaking(targetId = null) {
     if (!socket) return alert("伺服器未連線");
     const p1 = document.getElementById('piece1-select').value;
@@ -87,7 +141,7 @@ function startMatchmaking(targetId = null) {
     if (targetId) {
         document.getElementById('lobby-status').innerText = `正在主動挑戰玩家 (${targetId.substring(0,5)})...`;
     } else {
-        document.getElementById('lobby-status').innerText = "進入隊列，等待對手中...";
+        startMatchmakingTimer();
     }
     socket.emit('joinMatchmaking', { targetId, pieces: [p1, p2] });
 }
@@ -674,9 +728,38 @@ function bindSocketEvents() {
     });
 
     socket.on('onlineCountUpdate', (count) => {
+        onlineCount = count;
         const onlineCountEl = document.getElementById('online-count');
         if (onlineCountEl) {
             onlineCountEl.innerText = count;
+        }
+    });
+
+    // 排隊逾時仍無人：詢問是否改打電腦 AI
+    socket.on('queueTimeout', (data) => {
+        promptSwitchToAI(data);
+    });
+
+    // 對方想再戰一場
+    socket.on('rematchOffer', ({ username }) => {
+        if (document.getElementById('game-over-modal').style.display === 'flex') {
+            showRematchNote(`${username} 想再戰一場！點「再戰一場」接受。`);
+        } else {
+            document.getElementById('lobby-status').innerText = `${username} 想再戰一場，可重新排隊配對。`;
+        }
+    });
+
+    // 無法再戰（對方離線 / 已進別局 / 已返回大廳）
+    socket.on('rematchUnavailable', ({ reason }) => {
+        const btn = document.getElementById('rematch-btn');
+        if (btn) {
+            btn.disabled = false;
+            btn.innerText = '🔁 再戰一場';
+        }
+        if (document.getElementById('game-over-modal').style.display === 'flex') {
+            showRematchNote(`無法再戰：${reason || '對方已離開，請重新尋找對手。'}`);
+        } else {
+            document.getElementById('lobby-status').innerText = `無法再戰：${reason || '對方已離開，請重新尋找對手。'}`;
         }
     });
 
@@ -724,6 +807,11 @@ function bindSocketEvents() {
         isGameOver = false;
         selectedPiece = null;
         controlsLocked = false;
+
+        // 新對局開始：關掉結算畫面、停止排隊等待計時
+        stopMatchmakingTimer();
+        document.getElementById('game-over-modal').style.display = 'none';
+        resetRematchUI();
         
         document.getElementById('lobby').style.display = 'none';
         document.getElementById('game-stage').style.display = 'block';
@@ -1246,8 +1334,49 @@ async function initAuth() {
 initAuth();
 
 // ---- 對局結算彈窗邏輯 ----
+function showRematchNote(text) {
+    const noteEl = document.getElementById('rematch-note');
+    if (!noteEl) return;
+    noteEl.innerText = text;
+    noteEl.style.display = 'block';
+}
+
+function resetRematchUI() {
+    const btn = document.getElementById('rematch-btn');
+    if (btn) {
+        btn.disabled = false;
+        btn.innerText = '🔁 再戰一場';
+    }
+    const noteEl = document.getElementById('rematch-note');
+    if (noteEl) {
+        noteEl.innerText = '';
+        noteEl.style.display = 'none';
+    }
+}
+
+// 結算再戰一場：AI 局直接用同陣容再開一局 AI；
+// 匹配局送出邀請，雙方都點才由後端沿用 startGame 配回同一人
+function requestRematch() {
+    if (!socket || isGameOver === false) return;
+    if (currentRoomId && currentRoomId.startsWith('ai_')) {
+        document.getElementById('game-over-modal').style.display = 'none';
+        startAIGame();
+        return;
+    }
+    const btn = document.getElementById('rematch-btn');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerText = '已送出再戰邀請，等待對方回應…';
+    }
+    showRematchNote('已送出再戰邀請，等待對方回應…');
+    socket.emit('requestRematch');
+}
+
 function closeGameOverModal() {
     document.getElementById('game-over-modal').style.display = 'none';
+    // 關閉結算畫面即取消再戰邀請，對方會收到無法再戰的提示
+    if (socket) socket.emit('cancelRematch');
+    resetRematchUI();
     backToLobby();
 }
 
@@ -1328,6 +1457,15 @@ function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2Mmr
     }
     
     bodyEl.innerHTML = statsHtml;
+    // 再戰一場：只給匹配局與 AI 局的玩家（觀戰者與私房不顯示；
+    // 私房再戰若走匹配配對會變成計分局，所以不直接沿用）
+    resetRematchUI();
+    const rematchBtn = document.getElementById('rematch-btn');
+    if (rematchBtn) {
+        const canRematch = !isSpectator && currentRoomId &&
+            (currentRoomId.startsWith('match_') || currentRoomId.startsWith('ai_'));
+        rematchBtn.style.display = canRematch ? 'block' : 'none';
+    }
     modal.style.display = 'flex';
 }
 
