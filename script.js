@@ -498,11 +498,13 @@ function showHistoryDetails(gameId) {
         Number.isFinite(entry.roundsCount)
         ? { rounds: entry.roundsCount, apSpent: entry.apSpent, apSpentByRound: entry.apSpentByRound }
         : null;
+    const detailDurationText = formatGameDuration(entry.durationSeconds);
     if (detailReport) {
         currentBattleReport = detailReport;
         title.innerHTML += `
         <p><b>藍方累計消耗 AP：</b>${entry.apSpent.p1}</p>
         <p><b>紅方累計消耗 AP：</b>${entry.apSpent.p2}</p>
+        ${detailDurationText ? `<p><b>對局用時：</b>${detailDurationText}</p>` : ''}
         ${formatBattleReportRounds(detailReport)}
         <button type="button" class="share-battle-report-btn" onclick="copyBattleReport(this)">複製戰報</button>
     `;
@@ -1407,7 +1409,7 @@ function bindSocketEvents() {
                     <span class="history-players"><b>${entry.p1}</b> vs <b>${entry.p2}</b></span>
                     ${resultBadge}
                 </div>
-                <div class="history-summary">${entry.endReason} (${entry.roundsCount} 回合${formatHistoryApSpent(entry)})</div>
+                <div class="history-summary">${entry.endReason} (${entry.roundsCount} 回合${formatHistoryApSpent(entry)}${formatHistoryDuration(entry)})</div>
             `;
             item.onclick = () => showHistoryDetails(entry.gameId);
             listEl.appendChild(item);
@@ -1711,6 +1713,14 @@ function formatHistoryApSpent(entry) {
         !Number.isFinite(entry.apSpent.p1) ||
         !Number.isFinite(entry.apSpent.p2)) return '';
     return `，藍方 ${entry.apSpent.p1} AP、紅方 ${entry.apSpent.p2} AP`;
+}
+
+// 歷史列表與詳情頁的對局用時：只寫數字，沿用 formatGameDuration 的格式；
+// 舊紀錄沒有 durationSeconds 欄位時回傳空字串，不顯示用時、不顯示 0 或 undefined。
+function formatHistoryDuration(entry) {
+    if (!entry) return '';
+    const text = formatGameDuration(entry.durationSeconds);
+    return text ? `，對局用時：${text}` : '';
 }
 
 // 戰報複製文字：只寫可算出的事實，不寫勝負歸因、不寫評語

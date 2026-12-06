@@ -54,9 +54,9 @@ check('apSpent 是字串時不顯示',
     formatHistoryApSpent({ apSpent: { p1: '12', p2: 9 } }) === '');
 check('entry 為 null 時不顯示', formatHistoryApSpent(null) === '');
 
-// 4. 列表渲染真的接上這個函式
+// 4. 列表渲染真的接上這個函式（循環 25 起，摘要後面還接了 formatHistoryDuration）
 check('歷史列表摘要有呼叫 formatHistoryApSpent',
-    script.includes('(${entry.roundsCount} 回合${formatHistoryApSpent(entry)})'));
+    script.includes('(${entry.roundsCount} 回合${formatHistoryApSpent(entry)}${formatHistoryDuration(entry)})'));
 
 console.log(`\n${pass} 通過，${fail} 失敗`);
 process.exit(fail ? 1 : 0);
