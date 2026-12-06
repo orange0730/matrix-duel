@@ -791,6 +791,18 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     margin-top: 0;
 }
 
+.share-battle-report-btn {
+    width: 100%;
+    margin-top: 10px;
+    padding: 9px 0;
+    background: #334155;
+    color: #e2e8f0;
+    border: 1px solid #475569;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
 .mmr-change-up {
     color: #10b981;
     font-weight: bold;

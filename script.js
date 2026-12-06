@@ -1468,6 +1468,53 @@ function closeGameOverModal() {
     backToLobby();
 }
 
+let currentBattleReport = null;
+
+// 戰報複製文字：只寫可算出的事實，不寫勝負歸因、不寫評語
+function formatBattleReportText(report) {
+    if (!report || !Number.isFinite(report.rounds) ||
+        !report.apSpent || !Number.isFinite(report.apSpent.p1) ||
+        !Number.isFinite(report.apSpent.p2)) return null;
+    return [
+        '陣列對決戰報',
+        `總回合數：${report.rounds} 回合`,
+        `藍方累計消耗 AP：${report.apSpent.p1}`,
+        `紅方累計消耗 AP：${report.apSpent.p2}`,
+        'https://matrix.wudodo.me'
+    ].join('\n');
+}
+
+// 複製戰報到剪貼簿：成功顯示已複製，失敗顯示複製失敗，兩秒後恢復原文字
+function copyBattleReport(btn) {
+    const text = formatBattleReportText(currentBattleReport);
+    const restore = () => { if (btn) btn.innerText = '複製戰報'; };
+    if (!text) {
+        if (btn) { btn.innerText = '複製失敗'; setTimeout(restore, 2000); }
+        return Promise.resolve(false);
+    }
+    const done = (ok) => {
+        if (btn) {
+            btn.innerText = ok ? '已複製' : '複製失敗';
+            setTimeout(restore, 2000);
+        }
+        return ok;
+    };
+    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).then(() => done(true)).catch(() => done(false));
+    }
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return Promise.resolve(done(!!ok));
+    } catch (e) {
+        return Promise.resolve(done(false));
+    }
+}
+
 function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2MmrChange = 0, battleReport = null) {
     const modal = document.getElementById('game-over-modal');
     const titleEl = document.getElementById('game-over-title');
@@ -1549,14 +1596,18 @@ function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2Mmr
     if (battleReport && Number.isFinite(battleReport.rounds) &&
         battleReport.apSpent && Number.isFinite(battleReport.apSpent.p1) &&
         Number.isFinite(battleReport.apSpent.p2)) {
+        currentBattleReport = battleReport;
         statsHtml += `
             <div class="game-over-stats-box battle-report-box">
                 <p>📊 <b>客觀戰報（僅統計）：</b></p>
                 <p>總回合數：${battleReport.rounds} 回合</p>
                 <p>藍方累計消耗 AP：${battleReport.apSpent.p1}</p>
                 <p>紅方累計消耗 AP：${battleReport.apSpent.p2}</p>
+                <button type="button" class="share-battle-report-btn" onclick="copyBattleReport(this)">複製戰報</button>
             </div>
         `;
+    } else {
+        currentBattleReport = null;
     }
 
     bodyEl.innerHTML = statsHtml;
