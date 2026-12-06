@@ -104,6 +104,7 @@ function backToLobby() {
     document.getElementById('game-stage').style.display = 'none';
     document.getElementById('lobby-status').innerText = '';
     renderAiPracticeRecord();
+    renderDailyGameStatus();
     document.querySelectorAll('.action-buttons button').forEach(btn => btn.disabled = false);
     selectedPiece = null;
     controlsLocked = false;
@@ -1091,6 +1092,8 @@ function bindSocketEvents() {
             const aiOutcome = result.winnerKey === 'draw' ? 'draw' :
                 (result.winnerKey === myRole ? 'victory' : 'defeat');
             recordAiPracticeResult(aiOutcome);
+            // 每日一局：任何模式打完都算，觀戰不算
+            markDailyGameDone();
             // 彈出結算畫面
             showGameOverModal(result.winnerKey, result.endReason, result.log, result.p1MmrChange, result.p2MmrChange, result.battleReport);
         } else {
@@ -1681,6 +1684,45 @@ function renderAiPracticeRecord() {
     el.innerText = `電腦對戰：勝 ${r.wins}、敗 ${r.losses}、平手 ${r.draws}`;
 }
 
+// 每日一局：只用這台瀏覽器的 localStorage 記今天有沒有打完一局。
+// 存當地日期字串 YYYY-MM-DD；AI 局、匹配局、好友房都算，觀戰不算。
+// 沒有獎勵，也沒有連續天數，只標記今天打了沒。
+const DAILY_GAME_KEY = 'matrix-duel-daily-game';
+
+function getDailyGameDateString(date) {
+    const d = date || new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+function isDailyGameDone(date) {
+    try {
+        const raw = localStorage.getItem(DAILY_GAME_KEY);
+        if (!raw) return false;
+        return raw === getDailyGameDateString(date);
+    } catch (e) {
+        return false;
+    }
+}
+
+function markDailyGameDone(date) {
+    if (myRole === 'spectator') return false;
+    try {
+        localStorage.setItem(DAILY_GAME_KEY, getDailyGameDateString(date));
+    } catch (e) {
+        return false;
+    }
+    return true;
+}
+
+function renderDailyGameStatus(date) {
+    const el = document.getElementById('daily-game-status');
+    if (!el) return;
+    el.innerText = isDailyGameDone(date) ? '今日對局：已完成' : '今日對局：還沒打';
+}
+
 function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2MmrChange = 0, battleReport = null) {
     const modal = document.getElementById('game-over-modal');
     const titleEl = document.getElementById('game-over-title');
@@ -2228,3 +2270,4 @@ function submitShopPass() {
 }
 // 進大廳就顯示 AI 練習戰績（localStorage 沒有資料時顯示 0）
 renderAiPracticeRecord();
+renderDailyGameStatus();
