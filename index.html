@@ -104,6 +104,7 @@
                 </select>
             </div>
             <button onclick="startAIGame()" class="ai-btn" id="start-ai-btn" style="background: linear-gradient(135deg, #4f46e5, #06b6d4); width: 100%; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(6, 182, 212, 0.2);">與電腦 AI 對戰 (單人練習)</button>
+            <button onclick="toggleTutorial(true)" class="secondary-btn" id="tutorial-btn" style="width: 100%; margin-bottom: 12px;">新手教學</button>
             <p id="ai-practice-record" class="ai-practice-record">電腦對戰：勝 0、敗 0、平手 0</p>
             <p class="ai-practice-note">只存在這台瀏覽器，清除瀏覽器資料就會歸零。</p>
             <p id="daily-game-status" class="daily-game-status">今日對局：還沒打</p>
@@ -510,6 +511,22 @@
                 </div>
             </div>
             <button onclick="toggleRules(false)" class="close-modal-btn">我瞭解了</button>
+        </div>
+    </div>
+
+    <!-- 新手教學彈窗 -->
+    <div id="tutorial-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content" style="max-width: 420px;">
+            <h2>新手教學</h2>
+            <div class="modal-body">
+                <p>目標：讓突擊兵衝鋒撞到對方國王。</p>
+                <p>每回合 30 秒，雙方同時蓋牌，時間到才結算。</p>
+                <p>行動要花 AP，開局 4 點，每回合結束加 2 點，上限 10 點。</p>
+            </div>
+            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <button onclick="startTutorialGame()" class="primary-btn" style="flex: 1;">開始教學對局</button>
+                <button onclick="toggleTutorial(false)" class="close-modal-btn" style="flex: 1;">先不打</button>
+            </div>
         </div>
     </div>
 

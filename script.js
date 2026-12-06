@@ -191,6 +191,18 @@ function startAIGame() {
     socket.emit('joinAIRoom', { pieces: [p1, p2], difficulty });
 }
 
+// ---- 新手教學對局（製作人循環 20）----
+// 教學對局就是簡單難度的電腦 AI 局，不另外做教學模式、不改 AI。
+function toggleTutorial(show) {
+    document.getElementById('tutorial-modal').style.display = show ? 'flex' : 'none';
+}
+function startTutorialGame() {
+    const difficultyEl = document.getElementById('ai-difficulty-select');
+    if (difficultyEl) difficultyEl.value = 'easy';
+    toggleTutorial(false);
+    startAIGame();
+}
+
 // ---- 投降機制 ----
 function triggerSurrender() {
     if (isGameOver || !currentRoomId || !socket) return;
