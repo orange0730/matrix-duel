@@ -185,7 +185,7 @@ function startAIGame() {
     if (p1 === p2) return alert("第一部隊與第二部隊不可重複");
 
     const difficultyEl = document.getElementById('ai-difficulty-select');
-    const difficulty = difficultyEl && difficultyEl.value === 'normal' ? 'normal' : 'easy';
+    const difficulty = difficultyEl && ['easy', 'normal', 'hard'].includes(difficultyEl.value) ? difficultyEl.value : 'easy';
     document.getElementById('lobby-status').innerText = "正在建立電腦對局...";
     socket.emit('joinAIRoom', { pieces: [p1, p2], difficulty });
 }

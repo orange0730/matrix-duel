@@ -1222,8 +1222,8 @@ io.on('connection', (socket) => {
 
         const pieces = validatePieces(payload && payload.pieces);
         const aiPieces = getRandomAIPieces();
-        // 電腦難度只接受 easy / normal，其餘一律視為 normal，避免前端亂傳數值
-        const aiDifficulty = payload && payload.difficulty === 'easy' ? 'easy' : 'normal';
+        // 電腦難度只接受 easy / normal / hard，其餘一律視為 normal，避免前端亂傳數值
+        const aiDifficulty = payload && ['easy', 'normal', 'hard'].includes(payload.difficulty) ? payload.difficulty : 'normal';
 
         const roomId = `ai_${Date.now()}`;
         socket.join(roomId);
@@ -2764,10 +2764,16 @@ function generateAIAction(room) {
     }
 
     // 3. 普通決策
+    // 困難模式只調這段的機率：衝鋒、干擾、隱形或充能從 25% 提高到 40%，
+    // 大移動的區間跟著往後移（困難 0.40-0.80，普通 0.25-0.65），機率還是 40%，
+    // 變陣的份額從 35% 降到 20%。斬首檢查與受威脅閃避不動，簡單模式的軟行動也不動。
     const rand = Math.random();
-    
+    const isHard = room.aiDifficulty === 'hard';
+    const attackThreshold = isHard ? 0.40 : 0.25;
+    const moveThreshold = isHard ? 0.80 : 0.65;
+
     // 3.1 嘗試衝鋒、干擾、隱形或防禦兵充能 (如果有相應兵種)
-    if (rand < 0.25) {
+    if (rand < attackThreshold) {
         if (ap >= 3 && p2AssaultKey && !(p2.stealthTurns > 0)) {
             return `CHARGE_${p2AssaultKey}`;
         }
@@ -2789,7 +2795,7 @@ function generateAIAction(room) {
     }
     
     // 3.2 大移動 (40% 機率，需要 2 AP)
-    if (rand < 0.65 && ap >= 2) {
+    if (rand < moveThreshold && ap >= 2) {
         const moves = ['MOVE_UP', 'MOVE_UP', 'MOVE_UP_LEFT', 'MOVE_UP_RIGHT', 'MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_DOWN'];
         return moves[Math.floor(Math.random() * moves.length)];
     }
