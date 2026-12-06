@@ -180,6 +180,7 @@ function finishBackToLobby() {
     renderAiPracticeRecord();
     renderDailyGameStatus();
     renderDailyQuests();
+    renderCoins();
     document.querySelectorAll('.action-buttons button').forEach(btn => btn.disabled = false);
     selectedPiece = null;
     controlsLocked = false;
@@ -1239,8 +1240,10 @@ function bindSocketEvents() {
             markDailyGameDone();
             // 每日任務：結算時一次標記三個目標，觀戰不算
             markDailyQuestsOnGameOver(result.winnerKey);
+            // 金幣：結算時發一次，觀戰不發；AI 局每天最多 50
+            const coinsAwarded = awardCoinsOnGameOver(result.winnerKey);
             // 彈出結算畫面
-            showGameOverModal(result.winnerKey, result.endReason, result.log, result.p1MmrChange, result.p2MmrChange, result.battleReport);
+            showGameOverModal(result.winnerKey, result.endReason, result.log, result.p1MmrChange, result.p2MmrChange, result.battleReport, coinsAwarded);
         } else {
             if (myRole === 'spectator') {
                 document.getElementById('action-status').innerText = '👀 觀戰中，等候玩家出牌...';
@@ -2127,6 +2130,126 @@ function renderDailyQuests(date) {
     }
 }
 
+// ---- 金幣系統，第一階段（製作人循環 37）----
+// 對局結束發金幣，只用這台瀏覽器的 localStorage 記，不動後端。
+// 這次只做賺金幣與餘額顯示，不做商店、不賣東西、不改兵種解鎖
+// （六個兵種維持全開放）。之後才用金幣買造型和地圖背景。
+// 新 key 存 {balance, date, aiEarnedToday}；aiEarnedToday 是今天從
+// AI 局賺到的總額，用來防刷。date 不是今天時，餘額保留，
+// aiEarnedToday 歸零。
+const COINS_KEY = 'matrix-duel-coins';
+const COINS_HUMAN = { win: 30, loss: 10, draw: 15 };
+const COINS_AI = { win: 10, loss: 3, draw: 5 };
+const COINS_AI_DAILY_CAP = 50;
+
+// 記憶體內防重發：同一局的結算事件只發一次。再戰會開新房間碼，
+// 所以用房間碼當 key 不會擋到下一局。重新整理頁面就歸零，但
+// 結算事件本來就不會在重新整理後重發。
+var lastCoinAwardRoomId = null;
+
+function emptyCoinsRecord(date) {
+    return { balance: 0, date: getDailyGameDateString(date), aiEarnedToday: 0 };
+}
+
+function parseCoinsValue(raw, date) {
+    const fallback = emptyCoinsRecord(date);
+    if (!raw) return fallback;
+    let v = null;
+    try {
+        v = JSON.parse(raw);
+    } catch (e) {
+        return fallback;
+    }
+    if (!v || typeof v !== 'object') return fallback;
+    // 欄位缺失或型別不對時當 0 處理，不丟掉整筆紀錄。
+    return {
+        balance: Number.isFinite(v.balance) && v.balance >= 0 ? Math.floor(v.balance) : 0,
+        date: typeof v.date === 'string' ? v.date : fallback.date,
+        aiEarnedToday: Number.isFinite(v.aiEarnedToday) && v.aiEarnedToday >= 0 ? Math.floor(v.aiEarnedToday) : 0,
+    };
+}
+
+// 讀取金幣紀錄。localStorage 讀不到時回傳 null，呼叫端降級。
+// 日期不是今天時回傳今天的新紀錄，餘額保留，AI 計數歸零。
+function loadCoins(date) {
+    const today = getDailyGameDateString(date);
+    let raw = null;
+    try {
+        raw = localStorage.getItem(COINS_KEY);
+    } catch (e) {
+        return null;
+    }
+    const v = parseCoinsValue(raw, date);
+    if (v.date !== today) {
+        return { balance: v.balance, date: today, aiEarnedToday: 0 };
+    }
+    return v;
+}
+
+function saveCoins(c) {
+    try {
+        localStorage.setItem(COINS_KEY, JSON.stringify(c));
+    } catch (e) {
+        return false;
+    }
+    return true;
+}
+
+// 對局結束發金幣。result 是 'win' / 'loss' / 'draw'。
+// 回傳這局實際發的金幣數；觀戰、結果不合法、localStorage 不能用時
+// 回傳 false。同一局重複呼叫回傳 0，不重複發。
+function awardCoinsForGame(result, isAi, date) {
+    if (myRole === 'spectator') return false;
+    if (result !== 'win' && result !== 'loss' && result !== 'draw') return false;
+    const roomKey = currentRoomId;
+    if (roomKey !== null && roomKey === lastCoinAwardRoomId) return 0;
+    const c = loadCoins(date);
+    if (!c) return false;
+    const table = isAi ? COINS_AI : COINS_HUMAN;
+    let amount = table[result];
+    if (isAi) {
+        const room = COINS_AI_DAILY_CAP - c.aiEarnedToday;
+        if (room <= 0) amount = 0;
+        else if (amount > room) amount = room;
+        c.aiEarnedToday += amount;
+    }
+    c.balance += amount;
+    if (!saveCoins(c)) return false;
+    lastCoinAwardRoomId = roomKey;
+    return amount;
+}
+
+// 對局結算時發金幣：勝敗平手照 winnerKey 與 myRole 比，
+// AI 局看房間碼是不是 ai_ 開頭。投降與斷線判負都會走到結算，
+// winnerKey 是對方，所以算敗。
+function awardCoinsOnGameOver(winnerKey, date) {
+    if (myRole === 'spectator') return false;
+    const result = winnerKey === 'draw' ? 'draw' :
+        (winnerKey === myRole ? 'win' : 'loss');
+    const isAi = !!(currentRoomId && currentRoomId.startsWith('ai_'));
+    return awardCoinsForGame(result, isAi, date);
+}
+
+function getCoinBalance(date) {
+    const c = loadCoins(date);
+    return c ? c.balance : 0;
+}
+
+// 大廳顯示餘額。localStorage 讀不到時把那行清空，不顯示餘額。
+function renderCoins(date) {
+    const el = document.getElementById('coins-balance');
+    if (!el) return;
+    const c = loadCoins(date);
+    if (!c) { el.innerText = ''; return; }
+    el.innerText = `金幣：${c.balance}`;
+}
+
+// 結算畫面那行「獲得 N 金幣」。amount 不是數字時回傳空字串，整行不顯示。
+function formatCoinsAwardedLine(amount) {
+    if (!Number.isFinite(amount)) return '';
+    return `<p>獲得 ${amount} 金幣</p>`;
+}
+
 // ---- 本週對局數（製作人循環 33）----
 // 歷史紀錄是全站最近 20 筆，只算我打的局。觀戰的局我不是對局方，
 // p1/p2 都不是我，自然不算。日期用玩家當地時間，本週從星期一算到星期日。
@@ -2177,7 +2300,7 @@ function renderWeeklyGames(now) {
     el.innerText = `本週對局：${r.games} 局，勝 ${r.wins}、敗 ${r.losses}、平手 ${r.draws}`;
 }
 
-function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2MmrChange = 0, battleReport = null) {
+function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2MmrChange = 0, battleReport = null, coinsAwarded = null) {
     const modal = document.getElementById('game-over-modal');
     const titleEl = document.getElementById('game-over-title');
     const bodyEl = document.getElementById('game-over-body');
@@ -2249,6 +2372,7 @@ function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2Mmr
         statsHtml = `
             <div class="game-over-stats-box">
                 ${statsDetail}
+                ${formatCoinsAwardedLine(coinsAwarded)}
                 <p class="game-over-reason">📜 <b>原因：</b>${endReason || '對局正常結束'}</p>
             </div>
         `;
@@ -2773,3 +2897,4 @@ renderAiPracticeRecord();
 renderDailyGameStatus();
 renderDailyQuests();
 renderWeeklyGames();
+renderCoins();

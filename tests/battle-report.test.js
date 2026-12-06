@@ -39,7 +39,7 @@ global.document = { getElementById: (id) => els[id] || null };
 const funcStart = script.indexOf('function showGameOverModal');
 const funcEnd = script.indexOf('// ---- 全新兵種輔助函式 ----', funcStart);
 const extracted = 'var myRole = "p1";\nvar currentRoomId = "match_abc";\nvar currentUser = { isGuest: true };\n' +
-    'function resetRematchUI() {}\n' + script.slice(funcStart, funcEnd);
+    'function resetRematchUI() {}\nfunction formatCoinsAwardedLine() { return \'\'; }\n' + script.slice(funcStart, funcEnd);
 eval(extracted);
 
 showGameOverModal('p1', '測試結束', 'log', 5, -3, { rounds: 7, apSpent: { p1: 12, p2: 9 } });

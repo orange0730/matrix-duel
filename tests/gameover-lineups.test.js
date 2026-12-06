@@ -70,7 +70,7 @@ eval(script.slice(nameStart, nameEnd));
 const funcStart = script.indexOf('function showGameOverModal');
 const funcEnd = script.indexOf('// ---- 全新兵種輔助函式 ----', funcStart);
 const extracted = 'var myRole = "p1";\nvar currentRoomId = "match_abc";\nvar currentUser = { isGuest: true };\n' +
-    'function resetRematchUI() {}\n' + script.slice(funcStart, funcEnd);
+    'function resetRematchUI() {}\nfunction formatCoinsAwardedLine() { return \'\'; }\n' + script.slice(funcStart, funcEnd);
 eval(extracted);
 
 check('有 formatGameOverLineups 輔助函式', typeof formatGameOverLineups === 'function');

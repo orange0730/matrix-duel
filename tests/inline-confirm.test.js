@@ -69,6 +69,7 @@ const extracted = 'var socket = { emit: (ev, payload) => { emitted.push({ ev, pa
     'function renderAiPracticeRecord() {}\n' +
     'function renderDailyGameStatus() {}\n' +
     'function renderDailyQuests() {}\n' +
+    'function renderCoins() {}\n' +
     confirmBlock + '\n' + lobbyBlock + '\n' + surrenderBlock + '\n' + deleteBlock + '\n';
 
 global.document = {
