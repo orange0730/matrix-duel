@@ -104,6 +104,27 @@ function cancelInlineConfirm() {
     hideInlineConfirm();
 }
 
+// 共用頁面內提示（製作人循環 23）：取代瀏覽器 alert()。
+// 畫面下方出現一行文字，幾秒後自動消失；提示本身不接點擊，
+// 出現時其他按鈕照樣能按。所有提示都走這裡，不再用 alert()。
+const TOAST_DURATION_MS = 3500;
+let toastTimerId = null;
+
+function showToast(message) {
+    const textEl = document.getElementById('toast-text');
+    if (textEl) textEl.innerText = message;
+    const el = document.getElementById('toast');
+    if (el) el.style.display = 'block';
+    if (toastTimerId !== null) clearTimeout(toastTimerId);
+    toastTimerId = setTimeout(hideToast, TOAST_DURATION_MS);
+}
+
+function hideToast() {
+    if (toastTimerId !== null) { clearTimeout(toastTimerId); toastTimerId = null; }
+    const el = document.getElementById('toast');
+    if (el) el.style.display = 'none';
+}
+
 function backToLobby() {
     // 離開大廳等待狀態：停止排隊等待計時與改打 AI 的再次詢問
     stopMatchmakingTimer();
@@ -222,10 +243,10 @@ function declineQueueAiPrompt() {
 }
 
 function startMatchmaking(targetId = null) {
-    if (!socket) return alert("伺服器未連線");
+    if (!socket) return showToast("伺服器未連線");
     const p1 = document.getElementById('piece1-select').value;
     const p2 = document.getElementById('piece2-select').value;
-    if (p1 === p2) return alert("第一部隊與第二部隊不可重複");
+    if (p1 === p2) return showToast("第一部隊與第二部隊不可重複");
 
     if (targetId) {
         document.getElementById('lobby-status').innerText = `正在主動挑戰玩家 (${targetId.substring(0,5)})...`;
@@ -236,10 +257,10 @@ function startMatchmaking(targetId = null) {
 }
 
 function startAIGame() {
-    if (!socket) return alert("伺服器未連線");
+    if (!socket) return showToast("伺服器未連線");
     const p1 = document.getElementById('piece1-select').value;
     const p2 = document.getElementById('piece2-select').value;
-    if (p1 === p2) return alert("第一部隊與第二部隊不可重複");
+    if (p1 === p2) return showToast("第一部隊與第二部隊不可重複");
 
     const difficultyEl = document.getElementById('ai-difficulty-select');
     const difficulty = difficultyEl && ['easy', 'normal', 'hard'].includes(difficultyEl.value) ? difficultyEl.value : 'easy';
@@ -269,21 +290,21 @@ function triggerSurrender() {
 
 // ---- 好友對戰與房間邏輯 ----
 function createPrivate() { 
-    if (!socket) return alert("伺服器未連線");
+    if (!socket) return showToast("伺服器未連線");
     const p1 = document.getElementById('piece1-select').value;
     const p2 = document.getElementById('piece2-select').value;
-    if (p1 === p2) return alert("第一部隊與第二部隊不可重複");
+    if (p1 === p2) return showToast("第一部隊與第二部隊不可重複");
 
     socket.emit('createPrivateRoom', { pieces: [p1, p2] }); 
 }
 function joinPrivate() {
-    if (!socket) return alert("伺服器未連線");
+    if (!socket) return showToast("伺服器未連線");
     const code = document.getElementById('room-input').value;
     if (!code) return;
 
     const p1 = document.getElementById('piece1-select').value;
     const p2 = document.getElementById('piece2-select').value;
-    if (p1 === p2) return alert("第一部隊與第二部隊不可重複");
+    if (p1 === p2) return showToast("第一部隊與第二部隊不可重複");
 
     socket.emit('joinPrivateRoom', { roomId: code, pieces: [p1, p2] });
 }
@@ -882,7 +903,7 @@ function renderBoard() {
 
 // ---- Supabase 身份驗證邏輯與狀態變更監聽 ----
 async function loginWith(provider) {
-    if (!supabaseClient) return alert("Supabase 尚未配置或加載失敗");
+    if (!supabaseClient) return showToast("Supabase 尚未配置或加載失敗");
     const { error } = await supabaseClient.auth.signInWithOAuth({
         provider: provider,
         options: {
@@ -1062,7 +1083,7 @@ function bindSocketEvents() {
 
     socket.on('errorMsg', (msg) => { 
         if (document.getElementById('game-stage').style.display === 'block') {
-            alert("⚠️ 錯誤提示：" + msg);
+            showToast("⚠️ 錯誤提示：" + msg);
         } else {
             document.getElementById('lobby-status').innerText = msg; 
         }
@@ -1400,7 +1421,7 @@ function bindSocketEvents() {
 
     // ---- 好友系統 Socket 監聽器 ----
     socket.on('friendError', (msg) => {
-        alert(msg);
+        showToast(msg);
         const searchStatus = document.getElementById('friend-search-status');
         if (searchStatus) {
             searchStatus.innerText = msg;
@@ -1409,7 +1430,7 @@ function bindSocketEvents() {
     });
 
     socket.on('friendSuccess', (msg) => {
-        alert(msg);
+        showToast(msg);
         const searchStatus = document.getElementById('friend-search-status');
         if (searchStatus) {
             searchStatus.innerText = msg;
@@ -1423,7 +1444,7 @@ function bindSocketEvents() {
     });
 
     socket.on('friendRequestAccepted', ({ friendId, friendName }) => {
-        alert(`與 ${friendName} 已經成為好友！`);
+        showToast(`與 ${friendName} 已經成為好友！`);
         fetchFriendList();
     });
 
@@ -1549,7 +1570,7 @@ function bindSocketEvents() {
     });
 
     socket.on('friendInviteDeclined', ({ friendName }) => {
-        alert(`好友 ${friendName} 拒絕了您的對決邀請。`);
+        showToast(`好友 ${friendName} 拒絕了您的對決邀請。`);
     });
 }
 
@@ -2194,10 +2215,10 @@ function deleteFriend(friendId) {
 }
 
 function inviteFriendToGame(friendId) {
-    if (!socket) return alert("伺服器未連線");
+    if (!socket) return showToast("伺服器未連線");
     const p1 = document.getElementById('piece1-select').value;
     const p2 = document.getElementById('piece2-select').value;
-    if (p1 === p2) return alert("第一部隊與第二部隊不可重複");
+    if (p1 === p2) return showToast("第一部隊與第二部隊不可重複");
 
     socket.emit('friendGameInviteSend', { friendId, pieces: [p1, p2] });
 }
@@ -2215,7 +2236,7 @@ function respondFriendInvite(accept) {
         const p1 = document.getElementById('piece1-select').value;
         const p2 = document.getElementById('piece2-select').value;
         if (p1 === p2) {
-            alert("第一部隊與第二部隊不可重複，請先去大廳修正！");
+            showToast("第一部隊與第二部隊不可重複，請先去大廳修正！");
             socket.emit('friendGameInviteRespond', { senderSocketId: currentInviteSenderSocketId, accept: false });
             return;
         }
@@ -2340,12 +2361,12 @@ function checkAndOpenShop() {
 
 function submitShopBuy() {
     if (!selectedShopBuyType) {
-        alert("請先選取您想要購買的兵種卡片！");
+        showToast("請先選取您想要購買的兵種卡片！");
         return;
     }
     const targetElement = document.querySelector('input[name="shopTarget"]:checked');
     if (!targetElement) {
-        alert("請選擇將被替換的部隊！");
+        showToast("請選擇將被替換的部隊！");
         return;
     }
     const targetPiece = targetElement.value;

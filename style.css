@@ -89,6 +89,25 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     margin: 0;
 }
 
+/* 共用頁面內提示（製作人循環 23）：取代瀏覽器 alert()，不擋操作 */
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    background: #1c1917;
+    border: 1px solid #57534e;
+    border-radius: 8px;
+    padding: 10px 16px;
+    color: #fde68a;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    max-width: 90vw;
+    text-align: center;
+    z-index: 9999;
+    pointer-events: none;
+}
+
 /* 排隊轉 AI 提示列（製作人循環 21） */
 .queue-ai-prompt {
     background: #1c1917;
