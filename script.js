@@ -1430,7 +1430,7 @@ function bindSocketEvents() {
                     <span class="history-players"><b>${entry.p1}</b> vs <b>${entry.p2}</b></span>
                     ${resultBadge}
                 </div>
-                <div class="history-summary">${entry.endReason} (${entry.roundsCount} 回合${formatHistoryApSpent(entry)}${formatHistoryDuration(entry)})</div>
+                <div class="history-summary">${formatHistoryOpponent(entry, getWeeklyPlayerName())}${entry.endReason} (${entry.roundsCount} 回合${formatHistoryApSpent(entry)}${formatHistoryDuration(entry)})</div>
             `;
             item.onclick = () => showHistoryDetails(entry.gameId);
             listEl.appendChild(item);
@@ -1727,6 +1727,21 @@ function closeGameOverModal() {
 }
 
 let currentBattleReport = null;
+
+// 歷史列表的對手名稱：p1、p2 裡面不是我的那一邊；名字判斷沿用
+// 循環 33、34 的 getWeeklyPlayerName（登入看 username，訪客看 socket id 前 6 碼）。
+// AI 局的對手寫「電腦 AI」。名字缺失或判斷不出來時回傳空字串，不顯示 undefined。
+function formatHistoryOpponent(entry, myName) {
+    if (!entry || typeof entry.p1 !== 'string' || typeof entry.p2 !== 'string') return '';
+    if (!myName) return '';
+    let opponent = null;
+    if (entry.p1 === myName) opponent = entry.p2;
+    else if (entry.p2 === myName) opponent = entry.p1;
+    else return '';
+    if (!opponent || opponent === '未知') return '';
+    if (opponent.indexOf('電腦 AI') === 0) return '對手：電腦 AI，';
+    return `對手：${opponent}，`;
+}
 
 // 歷史列表的 AP 摘要：只有紀錄帶著完整 apSpent 才顯示。
 // 舊紀錄沒有這個欄位時回傳空字串，不顯示 0 或 undefined。
