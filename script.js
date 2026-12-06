@@ -558,7 +558,7 @@ function toggleHistoryModal(show) {
     document.getElementById('history-modal').style.display = show ? 'flex' : 'none';
 }
 
-function getPieceSVG(type, team, shieldCharges = 1) {
+function getPieceSVG(type, team, shieldCharges = 1, kingColor = null) {
     let color = team === 'p1' ? '#3b82f6' : '#ef4444';
     if (type === 'defense') {
         const charges = typeof shieldCharges === 'number' ? shieldCharges : 0;
@@ -569,6 +569,9 @@ function getPieceSVG(type, team, shieldCharges = 1) {
     }
     
     if (type === 'king') {
+        // 國王造型：有指定顏色時用造型色，否則用隊伍色。造型只換顏色，
+        // 不改皇冠形狀，其他棋子也不受影響。
+        const crownColor = kingColor || color;
         return `
         <svg viewBox="0 0 100 100" class="piece-svg">
             <defs>
@@ -577,11 +580,11 @@ function getPieceSVG(type, team, shieldCharges = 1) {
                     <feComposite in="SourceGraphic" in2="blur" operator="over" />
                 </filter>
             </defs>
-            <circle cx="50" cy="50" r="42" stroke="${color}" stroke-width="1.5" fill="none" opacity="0.2" />
+            <circle cx="50" cy="50" r="42" stroke="${crownColor}" stroke-width="1.5" fill="none" opacity="0.2" />
             <!-- Crown Shape -->
-            <path d="M 25,72 L 25,36 L 37.5,50 L 50,22 L 62.5,50 L 75,36 L 75,72 Z" fill="${color}" opacity="0.9" filter="url(#glow-${team})" />
+            <path d="M 25,72 L 25,36 L 37.5,50 L 50,22 L 62.5,50 L 75,36 L 75,72 Z" fill="${crownColor}" opacity="0.9" filter="url(#glow-${team})" />
             <line x1="25" y1="72" x2="75" y2="72" stroke="#ffffff" stroke-width="3.5" />
-            <line x1="25" y1="66" x2="75" y2="66" stroke="${color}" stroke-width="2.5" />
+            <line x1="25" y1="66" x2="75" y2="66" stroke="${crownColor}" stroke-width="2.5" />
             <!-- Crown Jewels (tip circles) -->
             <circle cx="25" cy="36" r="3.5" fill="#ffffff" />
             <circle cx="50" cy="22" r="4.5" fill="#ffffff" />
@@ -743,6 +746,9 @@ function renderBoard() {
     const isP2 = myRole === 'p2';
     const isSpectator = myRole === 'spectator';
     const myKing = isSpectator ? gameState?.p1?.king : (isP2 ? gameState?.p2?.king : gameState?.p1?.king);
+    // 我方國王造型顏色：只換自己國王的顏色，對方國王維持隊伍色。
+    // renderBoard 每次重畫都重新讀取，所以裝備、換局、重開局都自然生效。
+    const myKingSkinColor = kingSkinColorFor(myRole);
 
     for (let row = 0; row < 9; row++) {
         for (let col = 0; col < 9; col++) {
@@ -791,7 +797,7 @@ function renderBoard() {
                 
                 cell.innerHTML = `
                     <div class="${containerClass}">
-                        ${getPieceSVG(piece.type, team, piece.shieldCharges)}
+                        ${getPieceSVG(piece.type, team, piece.shieldCharges, team === myRole ? myKingSkinColor : null)}
                     </div>
                 `;
             }
@@ -2345,8 +2351,15 @@ function renderShopSection(kind) {
     if (!section) return '';
     const record = section.load();
     if (!record) return '';
-    const buyFn = kind === 'board' ? 'buyBoard' : 'buyPageTheme';
-    const equipFn = kind === 'board' ? 'equipBoard' : 'equipPageTheme';
+    const shopFns = {
+        board: ['buyBoard', 'equipBoard'],
+        page: ['buyPageTheme', 'equipPageTheme'],
+        king: ['buyKingSkin', 'equipKingSkin'],
+    };
+    const fns = shopFns[kind];
+    if (!fns) return '';
+    const buyFn = fns[0];
+    const equipFn = fns[1];
     return section.items.map((t) => {
         const owned = record.owned.includes(t.id);
         const equipped = record.equipped === t.id;
@@ -2360,7 +2373,7 @@ function renderShopSection(kind) {
     }).join('');
 }
 
-// 商店列表：棋盤主題與地圖背景各一區。任一區讀不到紀錄時整個
+// 商店列表：棋盤主題、地圖背景、國王造型各一區。任一區讀不到紀錄時整個
 // 列表清空，不顯示半套商店。
 function renderCoinShop() {
     const listEl = document.getElementById('coin-shop-list');
@@ -2369,10 +2382,12 @@ function renderCoinShop() {
     if (!listEl) return;
     const boards = loadBoards();
     const pages = loadPageThemes();
-    if (!boards || !pages) { listEl.innerHTML = ''; return; }
+    const kings = loadKingSkins();
+    if (!boards || !pages || !kings) { listEl.innerHTML = ''; return; }
     listEl.innerHTML =
         '<h3 class="coin-shop-section-title">棋盤主題</h3>' + renderShopSection('board') +
-        '<h3 class="coin-shop-section-title">地圖背景</h3>' + renderShopSection('page');
+        '<h3 class="coin-shop-section-title">地圖背景</h3>' + renderShopSection('page') +
+        '<h3 class="coin-shop-section-title">國王造型</h3>' + renderShopSection('king');
 }
 
 // 開商店：每次開都重畫，餘額與擁有狀態才是最新的。
@@ -2470,9 +2485,109 @@ function applyPageTheme(id) {
     return true;
 }
 
+// ---- 金幣商店，第三階段：賣國王造型（製作人循環 40）----
+// 只換自己國王棋子的配色，對方國王維持隊伍色。國王是用 getPieceSVG
+// 以 inline fill 畫的，沒有用 CSS 變數，所以造型存顏色值，渲染時
+// 直接傳進去，不用加 class、不改棋子形狀、不動後端，只存在這台瀏覽器。
+const KING_SKINS_KEY = 'matrix-duel-king-skins';
+const KING_SKINS = [
+    { id: 'default', name: '經典', price: 0, color: null },
+    { id: 'crimson', name: '緋紅', price: 300, color: '#e11d48' },
+    { id: 'azure', name: '蒼藍', price: 300, color: '#0284c7' },
+    { id: 'violetgold', name: '紫金', price: 800, color: '#a855f7' },
+];
+
+function getKingSkin(id) {
+    for (const s of KING_SKINS) {
+        if (s.id === id) return s;
+    }
+    return null;
+}
+
+function emptyKingSkinsRecord() {
+    return { owned: ['default'], equipped: 'default' };
+}
+
+// 讀取國王造型紀錄。資料損壞、欄位型別不對、缺欄位時重建預設，
+// 不當掉。owned 只留有效 id 且一定包含 default；equipped 不在
+// owned 裡時回到 default。localStorage 讀不到時回傳 null，
+// 呼叫端降級。
+function parseKingSkinsValue(raw) {
+    const fallback = emptyKingSkinsRecord();
+    if (!raw) return fallback;
+    let v = null;
+    try {
+        v = JSON.parse(raw);
+    } catch (e) {
+        return fallback;
+    }
+    if (!v || typeof v !== 'object') return fallback;
+    const owned = Array.isArray(v.owned)
+        ? v.owned.filter((id) => getKingSkin(id))
+        : [];
+    if (!owned.includes('default')) owned.unshift('default');
+    const equipped = typeof v.equipped === 'string' && owned.includes(v.equipped)
+        ? v.equipped
+        : 'default';
+    return { owned, equipped };
+}
+
+function loadKingSkins() {
+    let raw = null;
+    try {
+        raw = localStorage.getItem(KING_SKINS_KEY);
+    } catch (e) {
+        return null;
+    }
+    return parseKingSkinsValue(raw);
+}
+
+function saveKingSkins(s) {
+    try {
+        localStorage.setItem(KING_SKINS_KEY, JSON.stringify(s));
+    } catch (e) {
+        return false;
+    }
+    return true;
+}
+
+// 我方國王的造型顏色：只有自己的國王換色，對方國王與觀戰視角
+// 維持隊伍色。沒裝造型或裝備預設時回傳 null，getPieceSVG 就用
+// 原本的隊伍色。紀錄讀不到時也回傳 null，不擋棋盤渲染。
+function kingSkinColorFor(team) {
+    if (myRole === 'spectator') return null;
+    if (myRole !== team) return null;
+    const record = loadKingSkins();
+    if (!record) return null;
+    const skin = getKingSkin(record.equipped);
+    if (!skin || !skin.color) return null;
+    return skin.color;
+}
+
+// 套用國王造型：顏色是 renderBoard 每次重畫時現讀的，所以這裡
+// 只要在對局中重畫一次棋盤就好；不在對局時下一局開局自然生效。
+// id 無效時回到預設。
+function applyKingSkin(id) {
+    const useId = getKingSkin(id) ? id : 'default';
+    if (typeof gameState !== 'undefined' && gameState) {
+        renderBoard();
+    }
+    return true;
+}
+
+// 買國王造型，走共用購買流程（見下方 buyShopItem）。
+function buyKingSkin(id) {
+    return buyShopItem('king', id);
+}
+
+// 裝備國王造型，走共用裝備流程（見下方 equipShopItem）。
+function equipKingSkin(id) {
+    return equipShopItem('king', id);
+}
+
 // ---- 商店共用購買、裝備流程 ----
-// 棋盤主題與地圖背景的買賣邏輯相同，抽成共用層，kind 是 'board'
-// 或 'page'，內部依 kind 分派到各自的讀取、寫入與套用函式。
+// 棋盤主題、地圖背景、國王造型的買賣邏輯相同，抽成共用層，kind 是
+// 'board'、'page' 或 'king'，內部依 kind 分派到各自的讀取、寫入與套用函式。
 // 買賣流程不動原本的提示文字，舊測試不用改。
 const SHOP_KINDS = {
     board: {
@@ -2490,6 +2605,14 @@ const SHOP_KINDS = {
         load: loadPageThemes,
         save: savePageThemes,
         apply: applyPageTheme,
+    },
+    king: {
+        noun: '造型',
+        items: KING_SKINS,
+        getItem: getKingSkin,
+        load: loadKingSkins,
+        save: saveKingSkins,
+        apply: applyKingSkin,
     },
 };
 
