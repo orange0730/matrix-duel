@@ -284,6 +284,7 @@ function startAIGame() {
 
     const difficultyEl = document.getElementById('ai-difficulty-select');
     const difficulty = difficultyEl && ['easy', 'normal', 'hard'].includes(difficultyEl.value) ? difficultyEl.value : 'easy';
+    currentAiDifficulty = difficulty;
     document.getElementById('lobby-status').innerText = "正在建立電腦對局...";
     socket.emit('joinAIRoom', { pieces: [p1, p2], difficulty });
 }
@@ -1789,33 +1790,87 @@ function copyBattleReport(btn) {
 }
 
 // AI 練習戰績：只存在這台瀏覽器的 localStorage，換裝置或清除瀏覽器資料就歸零。
-// 只記 ai_ 房間，匹配局與好友房不記。
+// 只記 ai_ 房間，匹配局與好友房不記；按難度分開記（簡單、普通、困難各一筆）。
 const AI_PRACTICE_RECORD_KEY = 'matrix-duel-ai-practice-record';
+const AI_PRACTICE_DIFFICULTY_NAMES = { easy: '簡單', normal: '普通', hard: '困難' };
+// 這局 AI 的難度，startAIGame 開局時設定；結算記錄以它為準。
+var currentAiDifficulty = 'normal';
 
-function getAiPracticeRecord() {
-    const empty = { wins: 0, losses: 0, draws: 0 };
+function isAiPracticeDifficulty(v) {
+    return v === 'easy' || v === 'normal' || v === 'hard';
+}
+
+function emptyAiPracticeBucket() {
+    return { wins: 0, losses: 0, draws: 0 };
+}
+
+function parseAiPracticeBucket(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return emptyAiPracticeBucket();
+    const num = (v) => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+    return { wins: num(data.wins), losses: num(data.losses), draws: num(data.draws) };
+}
+
+// 三個難度的戰績。舊格式頂層就是 {wins, losses, draws}，第一次讀到時
+// 算進普通那一筆（普通是原本預設的 AI），之後都用新格式記。
+function getAllAiPracticeRecords() {
+    const empty = { easy: emptyAiPracticeBucket(), normal: emptyAiPracticeBucket(), hard: emptyAiPracticeBucket() };
     try {
         const raw = localStorage.getItem(AI_PRACTICE_RECORD_KEY);
         if (!raw) return empty;
         const data = JSON.parse(raw);
-        const num = (v) => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
-        return { wins: num(data.wins), losses: num(data.losses), draws: num(data.draws) };
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return empty;
+        if ('wins' in data || 'losses' in data || 'draws' in data) {
+            empty.normal = parseAiPracticeBucket(data);
+            return empty;
+        }
+        return {
+            easy: parseAiPracticeBucket(data.easy),
+            normal: parseAiPracticeBucket(data.normal),
+            hard: parseAiPracticeBucket(data.hard),
+        };
     } catch (e) {
         return empty;
     }
 }
 
-function recordAiPracticeResult(outcome) {
+// 大廳選單目前選到的難度；沒有選單時回 null。
+function getSelectedAiDifficulty() {
+    try {
+        const el = document.getElementById('ai-difficulty-select');
+        if (el && isAiPracticeDifficulty(el.value)) return el.value;
+    } catch (e) {}
+    return null;
+}
+
+// 顯示用：跟著大廳選單走；記錄用：以開局時記下的難度為準。
+function getDisplayAiDifficulty(difficulty) {
+    if (isAiPracticeDifficulty(difficulty)) return difficulty;
+    return getSelectedAiDifficulty() || currentAiDifficulty || 'normal';
+}
+
+function getRecordingAiDifficulty(difficulty) {
+    if (isAiPracticeDifficulty(difficulty)) return difficulty;
+    if (isAiPracticeDifficulty(currentAiDifficulty)) return currentAiDifficulty;
+    return getSelectedAiDifficulty() || 'normal';
+}
+
+function getAiPracticeRecord(difficulty) {
+    return getAllAiPracticeRecords()[getDisplayAiDifficulty(difficulty)];
+}
+
+function recordAiPracticeResult(outcome, difficulty) {
     // outcome: 'victory' | 'defeat' | 'draw'；觀戰者不記
     if (myRole === 'spectator') return false;
     if (!currentRoomId || !currentRoomId.startsWith('ai_')) return false;
     if (outcome !== 'victory' && outcome !== 'defeat' && outcome !== 'draw') return false;
-    const record = getAiPracticeRecord();
+    const d = getRecordingAiDifficulty(difficulty);
+    const records = getAllAiPracticeRecords();
+    const record = records[d];
     if (outcome === 'victory') record.wins += 1;
     else if (outcome === 'defeat') record.losses += 1;
     else record.draws += 1;
     try {
-        localStorage.setItem(AI_PRACTICE_RECORD_KEY, JSON.stringify(record));
+        localStorage.setItem(AI_PRACTICE_RECORD_KEY, JSON.stringify(records));
     } catch (e) {
         return false;
     }
@@ -1825,8 +1880,9 @@ function recordAiPracticeResult(outcome) {
 function renderAiPracticeRecord() {
     const el = document.getElementById('ai-practice-record');
     if (!el) return;
-    const r = getAiPracticeRecord();
-    el.innerText = `電腦對戰：勝 ${r.wins}、敗 ${r.losses}、平手 ${r.draws}`;
+    const d = getDisplayAiDifficulty();
+    const r = getAiPracticeRecord(d);
+    el.innerText = `電腦對戰（${AI_PRACTICE_DIFFICULTY_NAMES[d]}）：勝 ${r.wins}、敗 ${r.losses}、平手 ${r.draws}`;
 }
 
 // 每日一局：只用這台瀏覽器的 localStorage 記今天有沒有打完一局。

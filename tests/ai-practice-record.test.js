@@ -69,7 +69,7 @@ check('沒有資料時戰績是 0、0、0',
     JSON.stringify(getAiPracticeRecord()) === JSON.stringify({ wins: 0, losses: 0, draws: 0 }));
 renderAiPracticeRecord();
 check('沒有資料時大廳顯示勝 0、敗 0、平手 0',
-    els['ai-practice-record'].innerText === '電腦對戰：勝 0、敗 0、平手 0');
+    els['ai-practice-record'].innerText === '電腦對戰（普通）：勝 0、敗 0、平手 0');
 
 // 2. AI 局勝敗平手各記一筆（結算事件裡呼叫 recordAiPracticeResult）
 currentRoomId = 'ai_123';
@@ -79,7 +79,7 @@ check('AI 局敗一場記 losses 1', recordAiPracticeResult('defeat') === true &
 check('AI 局平手記 draws 1', recordAiPracticeResult('draw') === true && getAiPracticeRecord().draws === 1);
 renderAiPracticeRecord();
 check('三場後大廳顯示勝 1、敗 1、平手 1',
-    els['ai-practice-record'].innerText === '電腦對戰：勝 1、敗 1、平手 1');
+    els['ai-practice-record'].innerText === '電腦對戰（普通）：勝 1、敗 1、平手 1');
 
 // 3. 匹配局與好友房不記
 currentRoomId = 'match_abc';
@@ -106,7 +106,7 @@ check('資料是壞 JSON 時讀回 0、0、0',
     JSON.stringify(getAiPracticeRecord()) === JSON.stringify({ wins: 0, losses: 0, draws: 0 }));
 renderAiPracticeRecord();
 check('資料損壞時大廳仍顯示 0、0、0',
-    els['ai-practice-record'].innerText === '電腦對戰：勝 0、敗 0、平手 0');
+    els['ai-practice-record'].innerText === '電腦對戰（普通）：勝 0、敗 0、平手 0');
 recordAiPracticeResult('victory');
 check('資料損壞後再贏一場能正常記', getAiPracticeRecord().wins === 1);
 store = { 'matrix-duel-ai-practice-record': '{"wins":"x","losses":-3,"draws":2.7}' };
@@ -132,7 +132,7 @@ els['ai-practice-record'].innerText = '';
 isGameOver = true;
 backToLobby();
 check('回大廳時戰績重畫為最新數字',
-    els['ai-practice-record'].innerText === '電腦對戰：勝 4、敗 2、平手 1');
+    els['ai-practice-record'].innerText === '電腦對戰（普通）：勝 4、敗 2、平手 1');
 
 // 8. 大廳 HTML 與文案
 check('大廳有練習戰績顯示位置', html.includes('id="ai-practice-record"'));
