@@ -148,7 +148,7 @@ check('index.html 有 weekly-games 元素', html.includes('id="weekly-games"'));
 check('index.html 說明只算最近 20 筆歷史紀錄', html.includes('只算最近 20 筆歷史紀錄'));
 check('index.html 本週對局文字沒有 emoji', !/[\u{1F300}-\u{1FAFF}]/u.test(html.slice(html.indexOf('weekly-games') - 200, html.indexOf('weekly-games') + 200)));
 check('script.js 歷史更新時重畫本週對局', script.includes('renderWeeklyGames();') && script.indexOf('renderWeeklyGames();') !== script.lastIndexOf('renderWeeklyGames();'));
-check('script.js 進大廳時重畫本週對局', script.includes('renderDailyGameStatus();\nrenderWeeklyGames();'));
+check('script.js 進大廳時重畫本週對局', script.includes('renderDailyGameStatus();\nrenderDailyQuests();\nrenderWeeklyGames();'));
 check('server.js 沒動（沒有本週對局相關程式）', !server.includes('weekly') && !server.includes('本週對局'));
 check('本週對局程式沒有 emoji', !/[\u{1F300}-\u{1FAFF}]/u.test(script.slice(blockStart, blockEnd)));
 check('style.css 有 weekly-games 樣式', css.includes('.weekly-games'));

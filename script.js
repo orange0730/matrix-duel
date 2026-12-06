@@ -179,6 +179,7 @@ function finishBackToLobby() {
     document.getElementById('lobby-status').innerText = '';
     renderAiPracticeRecord();
     renderDailyGameStatus();
+    renderDailyQuests();
     document.querySelectorAll('.action-buttons button').forEach(btn => btn.disabled = false);
     selectedPiece = null;
     controlsLocked = false;
@@ -1236,6 +1237,8 @@ function bindSocketEvents() {
             recordAiPracticeResult(aiOutcome);
             // 每日一局：任何模式打完都算，觀戰不算
             markDailyGameDone();
+            // 每日任務：結算時一次標記三個目標，觀戰不算
+            markDailyQuestsOnGameOver(result.winnerKey);
             // 彈出結算畫面
             showGameOverModal(result.winnerKey, result.endReason, result.log, result.p1MmrChange, result.p2MmrChange, result.battleReport);
         } else {
@@ -2014,6 +2017,116 @@ function renderDailyGameStatus(date) {
     el.innerText = text;
 }
 
+// ---- 每日任務（製作人循環 36，設計由 Qwen 出）----
+// 每天三個小目標：打一局、贏一局、打一局電腦 AI。只用這台瀏覽器的
+// localStorage 記，不動後端。沒有獎勵，只寫完成狀態。
+// 新 key 存 {date, played, won, vsAI}；舊兩個 key（每日一局、連續天數）
+// 保留不動，連續天數仍由原邏輯更新。
+const DAILY_QUESTS_KEY = 'matrix-duel-daily-quests';
+const DAILY_QUEST_KINDS = ['play', 'win', 'ai'];
+
+function emptyDailyQuests(date) {
+    return { date: getDailyGameDateString(date), played: false, won: false, vsAI: false };
+}
+
+function parseDailyQuestsValue(raw) {
+    if (!raw) return null;
+    try {
+        const v = JSON.parse(raw);
+        if (v && typeof v.date === 'string' &&
+            typeof v.played === 'boolean' &&
+            typeof v.won === 'boolean' &&
+            typeof v.vsAI === 'boolean') {
+            return { date: v.date, played: v.played, won: v.won, vsAI: v.vsAI };
+        }
+    } catch (e) {}
+    return null;
+}
+
+// 讀取今日任務。localStorage 讀不到時回傳 null，呼叫端降級為不顯示進度。
+// 日期不是今天時回傳今天全未完成；新 key 不存在時，用舊的每日一局 key
+// 回填遷移一次（今天已打過就 played 為真，won 與 vsAI 推不出來，維持未完成）。
+function loadDailyQuests(date) {
+    const today = getDailyGameDateString(date);
+    let raw = null;
+    try {
+        raw = localStorage.getItem(DAILY_QUESTS_KEY);
+    } catch (e) {
+        return null;
+    }
+    if (raw === null) {
+        const quests = emptyDailyQuests(date);
+        try {
+            if (localStorage.getItem(DAILY_GAME_KEY) === today) quests.played = true;
+        } catch (e) {}
+        return quests;
+    }
+    const v = parseDailyQuestsValue(raw);
+    if (!v || v.date !== today) return emptyDailyQuests(date);
+    return v;
+}
+
+function saveDailyQuests(q) {
+    try {
+        localStorage.setItem(DAILY_QUESTS_KEY, JSON.stringify(q));
+    } catch (e) {
+        return false;
+    }
+    return true;
+}
+
+// 標記單一任務完成。觀戰不算；kind 不是 play/win/ai 時不寫入。
+// 同一天打多局只算一次，因為存的是布林值，重複寫入結果一樣。
+function markDailyQuest(kind, date) {
+    if (myRole === 'spectator') return false;
+    if (kind !== 'play' && kind !== 'win' && kind !== 'ai') return false;
+    const q = loadDailyQuests(date);
+    if (!q) return false;
+    if (kind === 'play') q.played = true;
+    else if (kind === 'win') q.won = true;
+    else q.vsAI = true;
+    return saveDailyQuests(q);
+}
+
+// 對局結算時一次標記：任何結算都算打一局，贏了才算贏一局，
+// AI 局才算打一局電腦。winnerKey 是 'p1' / 'p2' / 'draw'。
+function markDailyQuestsOnGameOver(winnerKey, date) {
+    if (myRole === 'spectator') return false;
+    let ok = markDailyQuest('play', date);
+    if (winnerKey === myRole) ok = markDailyQuest('win', date) && ok;
+    if (currentRoomId && currentRoomId.startsWith('ai_')) {
+        ok = markDailyQuest('ai', date) && ok;
+    }
+    return ok;
+}
+
+function isDailyQuestDone(kind, date) {
+    const q = loadDailyQuests(date);
+    if (!q) return false;
+    if (kind === 'play') return q.played;
+    if (kind === 'win') return q.won;
+    if (kind === 'ai') return q.vsAI;
+    return false;
+}
+
+// 大廳顯示三行文字，每行寫目標與完成了沒。localStorage 讀不到時
+// 把三行清空，不顯示進度。
+function renderDailyQuests(date) {
+    const texts = {
+        play: '今日任務：打一局',
+        win: '今日任務：贏一局',
+        ai: '今日任務：打一局電腦 AI',
+    };
+    const q = loadDailyQuests(date);
+    for (const kind of DAILY_QUEST_KINDS) {
+        const el = document.getElementById('daily-quest-' + kind);
+        if (!el) continue;
+        if (!q) { el.innerText = ''; continue; }
+        const done = kind === 'play' ? q.played : kind === 'win' ? q.won : q.vsAI;
+        el.innerText = `${texts[kind]}（${done ? '已完成' : '未完成'}）`;
+    }
+}
+
 // ---- 本週對局數（製作人循環 33）----
 // 歷史紀錄是全站最近 20 筆，只算我打的局。觀戰的局我不是對局方，
 // p1/p2 都不是我，自然不算。日期用玩家當地時間，本週從星期一算到星期日。
@@ -2658,4 +2771,5 @@ function submitShopPass() {
 // 進大廳就顯示 AI 練習戰績（localStorage 沒有資料時顯示 0）
 renderAiPracticeRecord();
 renderDailyGameStatus();
+renderDailyQuests();
 renderWeeklyGames();
