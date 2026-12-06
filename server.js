@@ -237,6 +237,11 @@ function saveGameHistory(roomId, room, winnerKey, endReason) {
     if (Number.isFinite(room.durationSeconds)) {
         historyEntry.durationSeconds = room.durationSeconds;
     }
+    // 雙方陣容：結算時雙方兵種都完整合法才存，缺資料就不存
+    const lineups = getRoomLineups(room.gameState);
+    if (lineups) {
+        historyEntry.lineups = lineups;
+    }
     gameHistory.unshift(historyEntry);
     if (gameHistory.length > 20) {
         gameHistory = gameHistory.slice(0, 20);
