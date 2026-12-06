@@ -407,13 +407,14 @@ function showHistoryDetails(gameId) {
         Number.isFinite(entry.apSpent.p1) &&
         Number.isFinite(entry.apSpent.p2) &&
         Number.isFinite(entry.roundsCount)
-        ? { rounds: entry.roundsCount, apSpent: entry.apSpent }
+        ? { rounds: entry.roundsCount, apSpent: entry.apSpent, apSpentByRound: entry.apSpentByRound }
         : null;
     if (detailReport) {
         currentBattleReport = detailReport;
         title.innerHTML += `
         <p><b>藍方累計消耗 AP：</b>${entry.apSpent.p1}</p>
         <p><b>紅方累計消耗 AP：</b>${entry.apSpent.p2}</p>
+        ${formatBattleReportRounds(detailReport)}
         <button type="button" class="share-battle-report-btn" onclick="copyBattleReport(this)">複製戰報</button>
     `;
     } else {
