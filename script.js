@@ -2328,94 +2328,51 @@ function applyBoardTheme(id) {
     return true;
 }
 
-// 買主題。重複買不扣款，直接幫他裝備；餘額不足擋下並顯示差額；
-// 預設主題不用買。成功才同時扣金幣、寫入已買清單。
+// 買棋盤主題，走共用購買流程（見下方 buyShopItem）。
 function buyBoard(id) {
-    const theme = getBoardTheme(id);
-    if (!theme) return false;
-    if (id === 'default') {
-        showToast('經典格是預設主題，不用買');
-        return false;
-    }
-    const boards = loadBoards();
-    if (!boards) {
-        showToast('商店讀取失敗，請稍後再試');
-        return false;
-    }
-    if (boards.owned.includes(id)) {
-        equipBoard(id);
-        showToast('已經擁有，已幫你裝備');
-        return true;
-    }
-    const coins = loadCoins();
-    if (!coins) {
-        showToast('金幣讀取失敗，請稍後再試');
-        return false;
-    }
-    if (coins.balance < theme.price) {
-        showToast(`金幣不足，還差 ${theme.price - coins.balance} 金幣`);
-        return false;
-    }
-    coins.balance -= theme.price;
-    if (!saveCoins(coins)) {
-        showToast('購買失敗，請稍後再試');
-        return false;
-    }
-    boards.owned.push(id);
-    if (!saveBoards(boards)) {
-        showToast('購買失敗，請稍後再試');
-        return false;
-    }
-    renderCoins();
-    renderCoinShop();
-    showToast(`已購買${theme.name}`);
-    return true;
+    return buyShopItem('board', id);
 }
 
-// 裝備主題：沒買的不能裝備。裝備後棋盤立刻換色。
+// 裝備棋盤主題，走共用裝備流程（見下方 equipShopItem）。
 function equipBoard(id) {
-    const theme = getBoardTheme(id);
-    if (!theme) return false;
-    const boards = loadBoards();
-    if (!boards) {
-        showToast('商店讀取失敗，請稍後再試');
-        return false;
-    }
-    if (!boards.owned.includes(id)) {
-        showToast('還沒擁有，先買下來才能裝備');
-        return false;
-    }
-    boards.equipped = id;
-    if (!saveBoards(boards)) {
-        showToast('裝備失敗，請稍後再試');
-        return false;
-    }
-    applyBoardTheme(id);
-    renderCoinShop();
-    showToast(`已裝備${theme.name}`);
-    return true;
+    return equipShopItem('board', id);
 }
 
-// 商店列表：每行寫主題、價格、擁有狀態、目前裝備。餘額不足、
-// 未擁有、已裝備的狀態都用文字寫，不用符號區分。
+// 商店某一區的列表：每行寫名稱、價格、擁有狀態、目前裝備。
+// 餘額不足、未擁有、已裝備的狀態都用文字寫，不用符號區分。
+function renderShopSection(kind) {
+    const section = SHOP_KINDS[kind];
+    if (!section) return '';
+    const record = section.load();
+    if (!record) return '';
+    const buyFn = kind === 'board' ? 'buyBoard' : 'buyPageTheme';
+    const equipFn = kind === 'board' ? 'equipBoard' : 'equipPageTheme';
+    return section.items.map((t) => {
+        const owned = record.owned.includes(t.id);
+        const equipped = record.equipped === t.id;
+        const action = equipped
+            ? '<button type="button" class="coin-shop-btn" disabled>使用中</button>'
+            : owned
+                ? `<button type="button" class="coin-shop-btn" onclick="${equipFn}('${t.id}')">裝備</button>`
+                : `<button type="button" class="coin-shop-btn" onclick="${buyFn}('${t.id}')">購買（${t.price} 金幣）</button>`;
+        const priceText = t.price === 0 ? '免費' : `${t.price} 金幣`;
+        return `<div class="coin-shop-item"><span class="coin-shop-name">${t.name}</span><span class="coin-shop-price">${priceText}</span>${action}</div>`;
+    }).join('');
+}
+
+// 商店列表：棋盤主題與地圖背景各一區。任一區讀不到紀錄時整個
+// 列表清空，不顯示半套商店。
 function renderCoinShop() {
     const listEl = document.getElementById('coin-shop-list');
     const balanceEl = document.getElementById('coin-shop-balance');
     if (balanceEl) balanceEl.innerText = `金幣：${getCoinBalance()}`;
     if (!listEl) return;
     const boards = loadBoards();
-    if (!boards) { listEl.innerHTML = ''; return; }
-    listEl.innerHTML = BOARD_THEMES.map((t) => {
-        const owned = boards.owned.includes(t.id);
-        const equipped = boards.equipped === t.id;
-        const action = equipped
-            ? '<button type="button" class="coin-shop-btn" disabled>使用中</button>'
-            : owned
-                ? `<button type="button" class="coin-shop-btn" onclick="equipBoard('${t.id}')">裝備</button>`
-                : `<button type="button" class="coin-shop-btn" onclick="buyBoard('${t.id}')">購買（${t.price} 金幣）</button>`;
-        const priceText = t.price === 0 ? '免費' : `${t.price} 金幣`;
-        return `<div class="coin-shop-item"><span class="coin-shop-name">${t.name}</span><span class="coin-shop-price">${priceText}</span>${action}</div>`;
-    }).join('');
+    const pages = loadPageThemes();
+    if (!boards || !pages) { listEl.innerHTML = ''; return; }
+    listEl.innerHTML =
+        '<h3 class="coin-shop-section-title">棋盤主題</h3>' + renderShopSection('board') +
+        '<h3 class="coin-shop-section-title">地圖背景</h3>' + renderShopSection('page');
 }
 
 // 開商店：每次開都重畫，餘額與擁有狀態才是最新的。
@@ -2428,6 +2385,199 @@ function openShop() {
 function closeCoinShop() {
     const el = document.getElementById('coin-shop-modal');
     if (el) el.style.display = 'none';
+}
+
+// ---- 金幣商店，第二階段：賣地圖背景（製作人循環 39）----
+// 整頁背景換色，純 CSS，不動面板、不動棋子、不動後端，只存在這台瀏覽器。
+// 棋盤主題與地圖背景分開存（key 不同），生命週期與重置需求不同，
+// 讀取失敗也可各自回落，不會互相拖垮。
+const PAGE_THEMES_KEY = 'matrix-duel-page-themes';
+const PAGE_THEMES = [
+    { id: 'default', name: '深夜', price: 0 },
+    { id: 'starry', name: '星夜', price: 300 },
+    { id: 'dawn', name: '晨曦', price: 500 },
+    { id: 'moss', name: '墨綠', price: 700 },
+];
+
+function getPageTheme(id) {
+    for (const t of PAGE_THEMES) {
+        if (t.id === id) return t;
+    }
+    return null;
+}
+
+function emptyPageThemesRecord() {
+    return { version: 1, owned: ['default'], equipped: 'default' };
+}
+
+// 讀取地圖背景紀錄。資料損壞、欄位型別不對、缺欄位、版本不符時
+// 重建預設，不當掉。owned 只留有效 id 且一定包含 default；
+// equipped 不在 owned 裡時回到 default。localStorage 讀不到時
+// 回傳 null，呼叫端降級。
+function parsePageThemesValue(raw) {
+    const fallback = emptyPageThemesRecord();
+    if (!raw) return fallback;
+    let v = null;
+    try {
+        v = JSON.parse(raw);
+    } catch (e) {
+        return fallback;
+    }
+    if (!v || typeof v !== 'object') return fallback;
+    // 版本號缺失是舊存檔，補預設後繼續讀；版本號存在但不是 1，
+    // 格式未知，整筆回落預設。
+    if (v.version !== undefined && v.version !== 1) return fallback;
+    const owned = Array.isArray(v.owned)
+        ? v.owned.filter((id) => getPageTheme(id))
+        : [];
+    if (!owned.includes('default')) owned.unshift('default');
+    const equipped = typeof v.equipped === 'string' && owned.includes(v.equipped)
+        ? v.equipped
+        : 'default';
+    return { version: 1, owned, equipped };
+}
+
+function loadPageThemes() {
+    let raw = null;
+    try {
+        raw = localStorage.getItem(PAGE_THEMES_KEY);
+    } catch (e) {
+        return null;
+    }
+    return parsePageThemesValue(raw);
+}
+
+function savePageThemes(p) {
+    try {
+        localStorage.setItem(PAGE_THEMES_KEY, JSON.stringify(p));
+    } catch (e) {
+        return false;
+    }
+    return true;
+}
+
+// 套用地圖背景：只換 body 的主題 class，絕對不動棋盤 class，
+// 也不碰對局狀態。body 上其他 class 保留，只清掉舊的背景 class。
+// id 無效時回到預設。
+function applyPageTheme(id) {
+    const useId = getPageTheme(id) ? id : 'default';
+    const body = document.body;
+    if (!body) return false;
+    const classes = (body.className || '').split(/\s+/)
+        .filter((c) => c && !c.startsWith('page-theme-'));
+    if (useId !== 'default') classes.push(`page-theme-${useId}`);
+    body.className = classes.join(' ');
+    return true;
+}
+
+// ---- 商店共用購買、裝備流程 ----
+// 棋盤主題與地圖背景的買賣邏輯相同，抽成共用層，kind 是 'board'
+// 或 'page'，內部依 kind 分派到各自的讀取、寫入與套用函式。
+// 買賣流程不動原本的提示文字，舊測試不用改。
+const SHOP_KINDS = {
+    board: {
+        noun: '主題',
+        items: BOARD_THEMES,
+        getItem: getBoardTheme,
+        load: loadBoards,
+        save: saveBoards,
+        apply: applyBoardTheme,
+    },
+    page: {
+        noun: '背景',
+        items: PAGE_THEMES,
+        getItem: getPageTheme,
+        load: loadPageThemes,
+        save: savePageThemes,
+        apply: applyPageTheme,
+    },
+};
+
+// 買項目。重複買不扣款，已裝備時只提示已擁有，已擁有未裝備時
+// 幫他裝備；餘額不足擋下並顯示差額；預設項目不用買。成功才同時
+// 扣金幣、寫入已買清單。
+function buyShopItem(kind, id) {
+    const section = SHOP_KINDS[kind];
+    if (!section) return false;
+    const item = section.getItem(id);
+    if (!item) return false;
+    if (id === 'default') {
+        showToast(`${item.name}是預設${section.noun}，不用買`);
+        return false;
+    }
+    const record = section.load();
+    if (!record) {
+        showToast('商店讀取失敗，請稍後再試');
+        return false;
+    }
+    if (record.owned.includes(id)) {
+        if (record.equipped !== id) equipShopItem(kind, id);
+        showToast('已經擁有，已幫你裝備');
+        return true;
+    }
+    const coins = loadCoins();
+    if (!coins) {
+        showToast('金幣讀取失敗，請稍後再試');
+        return false;
+    }
+    if (coins.balance < item.price) {
+        showToast(`金幣不足，還差 ${item.price - coins.balance} 金幣`);
+        return false;
+    }
+    coins.balance -= item.price;
+    if (!saveCoins(coins)) {
+        showToast('購買失敗，請稍後再試');
+        return false;
+    }
+    record.owned.push(id);
+    if (!section.save(record)) {
+        showToast('購買失敗，請稍後再試');
+        return false;
+    }
+    renderCoins();
+    renderCoinShop();
+    showToast(`已購買${item.name}`);
+    return true;
+}
+
+// 裝備項目：沒買的不能裝備，已經在用的提示已使用。裝備後立刻套用。
+function equipShopItem(kind, id) {
+    const section = SHOP_KINDS[kind];
+    if (!section) return false;
+    const item = section.getItem(id);
+    if (!item) return false;
+    const record = section.load();
+    if (!record) {
+        showToast('商店讀取失敗，請稍後再試');
+        return false;
+    }
+    if (!record.owned.includes(id)) {
+        showToast('還沒擁有，先買下來才能裝備');
+        return false;
+    }
+    if (record.equipped === id) {
+        showToast(`已使用此${section.noun}`);
+        return true;
+    }
+    record.equipped = id;
+    if (!section.save(record)) {
+        showToast('裝備失敗，請稍後再試');
+        return false;
+    }
+    section.apply(id);
+    renderCoinShop();
+    showToast(`已裝備${item.name}`);
+    return true;
+}
+
+// 買地圖背景，走共用購買流程。
+function buyPageTheme(id) {
+    return buyShopItem('page', id);
+}
+
+// 裝備地圖背景，走共用裝備流程。
+function equipPageTheme(id) {
+    return equipShopItem('page', id);
 }
 
 // ---- 本週對局數（製作人循環 33）----
@@ -3081,3 +3231,6 @@ renderCoins();
 // 進大廳就套用已裝備的棋盤主題，讀不到紀錄時用預設。
 const savedBoards = loadBoards();
 applyBoardTheme(savedBoards ? savedBoards.equipped : 'default');
+// 進大廳就套用地圖背景，讀不到紀錄時用預設。
+const savedPageThemes = loadPageThemes();
+applyPageTheme(savedPageThemes ? savedPageThemes.equipped : 'default');

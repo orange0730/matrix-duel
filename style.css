@@ -1178,6 +1178,34 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
 .board-theme-emerald .cell { background-color: #071a12; }
 .board-theme-deepblue { background-color: #16294d; }
 .board-theme-deepblue .cell { background-color: #0a1226; }
+/* 商店分區標題（製作人循環 39）：棋盤主題與地圖背景各一區。 */
+.coin-shop-section-title {
+    font-size: 0.85rem;
+    color: #94a3b8;
+    margin: 12px 0 0 0;
+    text-align: left;
+}
+/* 地圖背景（製作人循環 39）：只換整頁背景，不動面板與棋子。
+   大廳標題 MATRIX DUEL 直接落在 body 背景上，所以三個背景都維持
+   深色，淺色背景會讓標題與狀態文字看不見。 */
+body.page-theme-starry {
+    background-color: #0b1226;
+    background-image:
+        radial-gradient(1px 1px at 18% 28%, #ffffff 50%, transparent 51%),
+        radial-gradient(1px 1px at 72% 12%, #cbd5e1 50%, transparent 51%),
+        radial-gradient(1px 1px at 42% 68%, #ffffff 50%, transparent 51%),
+        radial-gradient(1px 1px at 86% 58%, #e2e8f0 50%, transparent 51%),
+        radial-gradient(1px 1px at 8% 84%, #94a3b8 50%, transparent 51%);
+}
+body.page-theme-dawn {
+    background-color: #1c1208;
+    background-image: radial-gradient(ellipse at 50% 0%, #4a2c12 0%, transparent 70%);
+}
+body.page-theme-moss {
+    background-color: #0c1f15;
+    background-image: radial-gradient(ellipse at 50% 0%, #14532d 0%, transparent 70%);
+}
+
 .weekly-games {
     font-size: 0.9rem;
     color: #e2e8f0;
