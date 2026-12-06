@@ -223,12 +223,13 @@ check('index.html 有金幣餘額元素',
 check('style.css 有 coins-balance 樣式', css.includes('.coins-balance'));
 check('後端沒有為金幣加東西',
     !server.includes('coins') && !server.includes('COINS_KEY'));
-const coinsBlock = script.slice(script.indexOf('const COINS_KEY'), script.indexOf('// ---- 本週對局數'));
+// 金幣發放段落只到商店段落為止；商店是循環 38 另一段的內容。
+const coinsBlock = script.slice(script.indexOf('const COINS_KEY'), script.indexOf('// ---- 金幣商店'));
 check('金幣顯示不用符號徽章',
     !/[▣◎⊙✓✕★☆]/.test(coinsBlock));
 check('金幣顯示沒有 emoji',
     !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(coinsBlock));
-check('沒有商店或購買文案（註解不算，只檢查程式裡的顯示文字）',
+check('金幣發放段落沒有商店或購買文案（商店在循環 38 另一段，註解不算，只檢查程式裡的顯示文字）',
     !/購買|商店|造型|解鎖/.test(coinsBlock.replace(/\/\/.*$/gm, '')));
 
 console.log(`\n${pass} 通過，${fail} 失敗`);

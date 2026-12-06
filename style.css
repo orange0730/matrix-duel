@@ -1127,6 +1127,57 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     margin: 0 0 2px 0;
     text-align: left;
 }
+.coin-shop-balance {
+    font-size: 0.95rem;
+    color: #fbbf24;
+    margin: 0 0 4px 0;
+    text-align: left;
+}
+.coin-shop-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 12px 0;
+}
+.coin-shop-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+}
+.coin-shop-name {
+    font-weight: bold;
+    color: #e2e8f0;
+}
+.coin-shop-price {
+    color: #fbbf24;
+    font-size: 0.9rem;
+    margin-left: auto;
+}
+.coin-shop-btn {
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: none;
+    background: linear-gradient(135deg, #4f46e5, #06b6d4);
+    color: #fff;
+    font-size: 0.9rem;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.coin-shop-btn:disabled {
+    background: #334155;
+    cursor: default;
+}
+/* 棋盤主題（製作人循環 38）：只換棋盤與格子底色，不改棋子造型。 */
+.board-theme-darkgold { background-color: #3a2f14; }
+.board-theme-darkgold .cell { background-color: #171204; }
+.board-theme-emerald { background-color: #123524; }
+.board-theme-emerald .cell { background-color: #071a12; }
+.board-theme-deepblue { background-color: #16294d; }
+.board-theme-deepblue .cell { background-color: #0a1226; }
 .weekly-games {
     font-size: 0.9rem;
     color: #e2e8f0;

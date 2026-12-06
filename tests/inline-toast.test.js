@@ -24,9 +24,10 @@ check('script.js 沒有 window.alert', !codeOnly.includes('window.alert'));
 const htmlCodeOnly = html.replace(/<!--[\s\S]*?-->/g, '');
 check('index.html 程式碼裡沒有 alert(（註解不算）', !htmlCodeOnly.includes('alert('));
 
-// 2. 共用 toast 只有一個定義，19 處呼叫都走它（1 定義 + 19 呼叫）
+// 2. 共用 toast 只有一個定義，31 處呼叫都走它（1 定義 + 31 呼叫；
+// 循環 38 的金幣商店加了 12 處提示）
 check('共用 toast 只有一個 showToast 定義', (codeOnly.match(/function showToast\(/g) || []).length === 1);
-check('showToast 呼叫共 19 處', (codeOnly.match(/showToast\(/g) || []).length === 20);
+check('showToast 呼叫共 31 處', (codeOnly.match(/showToast\(/g) || []).length === 32);
 check('hideToast 函式存在', codeOnly.includes('function hideToast()'));
 check('toast 幾秒後自動消失的秒數有定義', codeOnly.includes('TOAST_DURATION_MS'));
 

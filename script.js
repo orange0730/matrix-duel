@@ -2132,8 +2132,8 @@ function renderDailyQuests(date) {
 
 // ---- 金幣系統，第一階段（製作人循環 37）----
 // 對局結束發金幣，只用這台瀏覽器的 localStorage 記，不動後端。
-// 這次只做賺金幣與餘額顯示，不做商店、不賣東西、不改兵種解鎖
-// （六個兵種維持全開放）。之後才用金幣買造型和地圖背景。
+// 循環 37 只做賺金幣與餘額顯示；商店在循環 38 做（見下方金幣商店），
+// 賣棋盤主題。六個兵種維持全開放，不做兵種解鎖。
 // 新 key 存 {balance, date, aiEarnedToday}；aiEarnedToday 是今天從
 // AI 局賺到的總額，用來防刷。date 不是今天時，餘額保留，
 // aiEarnedToday 歸零。
@@ -2248,6 +2248,186 @@ function renderCoins(date) {
 function formatCoinsAwardedLine(amount) {
     if (!Number.isFinite(amount)) return '';
     return `<p>獲得 ${amount} 金幣</p>`;
+}
+
+// ---- 金幣商店，第一階段：賣棋盤主題（製作人循環 38）----
+// 金幣系統在循環 37 已做（key matrix-duel-coins）。這裡只賣棋盤主題，
+// 純 CSS 換色，不改棋子造型，不動後端，全部只存在這台瀏覽器。
+// 新 key 存 {owned, equipped}，與 coins 分離，所以每日重置金幣
+// （循環 37 的 aiEarnedToday 歸零）不會影響已買清單。
+const BOARDS_KEY = 'matrix-duel-boards';
+const BOARD_THEMES = [
+    { id: 'default', name: '經典格', price: 0 },
+    { id: 'darkgold', name: '暗金', price: 200 },
+    { id: 'emerald', name: '翠綠', price: 300 },
+    { id: 'deepblue', name: '深藍', price: 500 },
+];
+
+function getBoardTheme(id) {
+    for (const t of BOARD_THEMES) {
+        if (t.id === id) return t;
+    }
+    return null;
+}
+
+function emptyBoardsRecord() {
+    return { owned: ['default'], equipped: 'default' };
+}
+
+// 讀取棋盤主題紀錄。資料損壞、欄位型別不對、缺欄位時重建預設，
+// 不當掉。owned 只留有效 id 且一定包含 default；equipped 不在
+// owned 裡時回到 default。localStorage 讀不到時回傳 null，
+// 呼叫端降級。
+function parseBoardsValue(raw) {
+    const fallback = emptyBoardsRecord();
+    if (!raw) return fallback;
+    let v = null;
+    try {
+        v = JSON.parse(raw);
+    } catch (e) {
+        return fallback;
+    }
+    if (!v || typeof v !== 'object') return fallback;
+    const owned = Array.isArray(v.owned)
+        ? v.owned.filter((id) => getBoardTheme(id))
+        : [];
+    if (!owned.includes('default')) owned.unshift('default');
+    const equipped = typeof v.equipped === 'string' && owned.includes(v.equipped)
+        ? v.equipped
+        : 'default';
+    return { owned, equipped };
+}
+
+function loadBoards() {
+    let raw = null;
+    try {
+        raw = localStorage.getItem(BOARDS_KEY);
+    } catch (e) {
+        return null;
+    }
+    return parseBoardsValue(raw);
+}
+
+function saveBoards(b) {
+    try {
+        localStorage.setItem(BOARDS_KEY, JSON.stringify(b));
+    } catch (e) {
+        return false;
+    }
+    return true;
+}
+
+// 套用棋盤主題：換 #board 元素的 class，格子顏色由 CSS 控制。
+// renderBoard 只清 innerHTML 不動 className，所以主題在對局中
+// 重畫棋盤也不會掉。id 無效時回到預設。
+function applyBoardTheme(id) {
+    const useId = getBoardTheme(id) ? id : 'default';
+    const boardEl = document.getElementById('board');
+    if (!boardEl) return false;
+    boardEl.className = useId === 'default' ? 'board' : `board board-theme-${useId}`;
+    return true;
+}
+
+// 買主題。重複買不扣款，直接幫他裝備；餘額不足擋下並顯示差額；
+// 預設主題不用買。成功才同時扣金幣、寫入已買清單。
+function buyBoard(id) {
+    const theme = getBoardTheme(id);
+    if (!theme) return false;
+    if (id === 'default') {
+        showToast('經典格是預設主題，不用買');
+        return false;
+    }
+    const boards = loadBoards();
+    if (!boards) {
+        showToast('商店讀取失敗，請稍後再試');
+        return false;
+    }
+    if (boards.owned.includes(id)) {
+        equipBoard(id);
+        showToast('已經擁有，已幫你裝備');
+        return true;
+    }
+    const coins = loadCoins();
+    if (!coins) {
+        showToast('金幣讀取失敗，請稍後再試');
+        return false;
+    }
+    if (coins.balance < theme.price) {
+        showToast(`金幣不足，還差 ${theme.price - coins.balance} 金幣`);
+        return false;
+    }
+    coins.balance -= theme.price;
+    if (!saveCoins(coins)) {
+        showToast('購買失敗，請稍後再試');
+        return false;
+    }
+    boards.owned.push(id);
+    if (!saveBoards(boards)) {
+        showToast('購買失敗，請稍後再試');
+        return false;
+    }
+    renderCoins();
+    renderCoinShop();
+    showToast(`已購買${theme.name}`);
+    return true;
+}
+
+// 裝備主題：沒買的不能裝備。裝備後棋盤立刻換色。
+function equipBoard(id) {
+    const theme = getBoardTheme(id);
+    if (!theme) return false;
+    const boards = loadBoards();
+    if (!boards) {
+        showToast('商店讀取失敗，請稍後再試');
+        return false;
+    }
+    if (!boards.owned.includes(id)) {
+        showToast('還沒擁有，先買下來才能裝備');
+        return false;
+    }
+    boards.equipped = id;
+    if (!saveBoards(boards)) {
+        showToast('裝備失敗，請稍後再試');
+        return false;
+    }
+    applyBoardTheme(id);
+    renderCoinShop();
+    showToast(`已裝備${theme.name}`);
+    return true;
+}
+
+// 商店列表：每行寫主題、價格、擁有狀態、目前裝備。餘額不足、
+// 未擁有、已裝備的狀態都用文字寫，不用符號區分。
+function renderCoinShop() {
+    const listEl = document.getElementById('coin-shop-list');
+    const balanceEl = document.getElementById('coin-shop-balance');
+    if (balanceEl) balanceEl.innerText = `金幣：${getCoinBalance()}`;
+    if (!listEl) return;
+    const boards = loadBoards();
+    if (!boards) { listEl.innerHTML = ''; return; }
+    listEl.innerHTML = BOARD_THEMES.map((t) => {
+        const owned = boards.owned.includes(t.id);
+        const equipped = boards.equipped === t.id;
+        const action = equipped
+            ? '<button type="button" class="coin-shop-btn" disabled>使用中</button>'
+            : owned
+                ? `<button type="button" class="coin-shop-btn" onclick="equipBoard('${t.id}')">裝備</button>`
+                : `<button type="button" class="coin-shop-btn" onclick="buyBoard('${t.id}')">購買（${t.price} 金幣）</button>`;
+        const priceText = t.price === 0 ? '免費' : `${t.price} 金幣`;
+        return `<div class="coin-shop-item"><span class="coin-shop-name">${t.name}</span><span class="coin-shop-price">${priceText}</span>${action}</div>`;
+    }).join('');
+}
+
+// 開商店：每次開都重畫，餘額與擁有狀態才是最新的。
+function openShop() {
+    renderCoinShop();
+    const el = document.getElementById('coin-shop-modal');
+    if (el) el.style.display = 'block';
+}
+
+function closeCoinShop() {
+    const el = document.getElementById('coin-shop-modal');
+    if (el) el.style.display = 'none';
 }
 
 // ---- 本週對局數（製作人循環 33）----
@@ -2898,3 +3078,6 @@ renderDailyGameStatus();
 renderDailyQuests();
 renderWeeklyGames();
 renderCoins();
+// 進大廳就套用已裝備的棋盤主題，讀不到紀錄時用預設。
+const savedBoards = loadBoards();
+applyBoardTheme(savedBoards ? savedBoards.equipped : 'default');

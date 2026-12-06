@@ -113,6 +113,7 @@
             <p id="daily-quest-win" class="daily-quest">今日任務：贏一局（未完成）</p>
             <p id="daily-quest-ai" class="daily-quest">今日任務：打一局電腦 AI（未完成）</p>
             <p id="coins-balance" class="coins-balance">金幣：0</p>
+            <button onclick="openShop()" class="secondary-btn" id="coin-shop-btn" style="width: 100%; margin-bottom: 12px;">金幣商店</button>
             <p class="ai-practice-note">只存在這台瀏覽器，清除瀏覽器資料就會歸零。</p>
             <p id="weekly-games" class="weekly-games">本週對局：0 局</p>
             <p class="ai-practice-note">只算最近 20 筆歷史紀錄裡的對局。</p>
@@ -544,6 +545,17 @@
                 <button onclick="startTutorialGame()" class="primary-btn" style="flex: 1;">開始教學對局</button>
                 <button onclick="toggleTutorial(false)" class="close-modal-btn" style="flex: 1;">先不打</button>
             </div>
+        </div>
+    </div>
+
+    <!-- 金幣商店彈窗（製作人循環 38）：賣棋盤主題，買了才能裝備 -->
+    <div id="coin-shop-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content" style="max-width: 420px;">
+            <h2>金幣商店</h2>
+            <p id="coin-shop-balance" class="coin-shop-balance">金幣：0</p>
+            <div id="coin-shop-list" class="coin-shop-list"></div>
+            <p class="ai-practice-note">主題只存在這台瀏覽器，清除瀏覽器資料就會歸零。</p>
+            <button onclick="closeCoinShop()" class="close-modal-btn" style="width: 100%;">關閉</button>
         </div>
     </div>
 
