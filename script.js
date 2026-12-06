@@ -367,6 +367,24 @@ function showHistoryDetails(gameId) {
         <p><b>總回合數:</b> ${entry.roundsCount} 回合</p>
         <hr style="border-color: #22223b; margin: 10px 0;">
     `;
+    // 詳情頁戰報：有完整 apSpent 才顯示雙方 AP，並把這局戰報交給複製按鈕。
+    // 舊紀錄沒有 apSpent 時什麼都不加，不顯示 0 或 undefined。
+    const detailReport = entry.apSpent &&
+        Number.isFinite(entry.apSpent.p1) &&
+        Number.isFinite(entry.apSpent.p2) &&
+        Number.isFinite(entry.roundsCount)
+        ? { rounds: entry.roundsCount, apSpent: entry.apSpent }
+        : null;
+    if (detailReport) {
+        currentBattleReport = detailReport;
+        title.innerHTML += `
+        <p><b>藍方累計消耗 AP：</b>${entry.apSpent.p1}</p>
+        <p><b>紅方累計消耗 AP：</b>${entry.apSpent.p2}</p>
+        <button type="button" class="share-battle-report-btn" onclick="copyBattleReport(this)">複製戰報</button>
+    `;
+    } else {
+        currentBattleReport = null;
+    }
     bodyEl.appendChild(title);
     
     const logsContainer = document.createElement('div');
