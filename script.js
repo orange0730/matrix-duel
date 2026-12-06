@@ -22,6 +22,20 @@ let matchmakingWaitInterval = null;
 let matchmakingAiPromptTimer = null;
 const QUEUE_AI_WAIT_SECONDS = 18; // 與後端 QUEUE_AI_TIMEOUT_MS 一致
 
+// 訪客識別：存在 localStorage，重連後仍認得同一名訪客，才能回到同一局
+function getGuestId() {
+    try {
+        let id = localStorage.getItem('matrix-duel-guest-id');
+        if (!id) {
+            id = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+            localStorage.setItem('matrix-duel-guest-id', id);
+        }
+        return id;
+    } catch (e) {
+        return null;
+    }
+}
+
 // ---- Socket 連線與監聽器重構 ----
 function initSocket(initialToken = null) {
     if (socket) {
@@ -32,12 +46,12 @@ function initSocket(initialToken = null) {
         auth: (cb) => {
             if (supabaseClient) {
                 supabaseClient.auth.getSession().then(({ data: { session } }) => {
-                    cb({ token: session ? session.access_token : null });
+                    cb({ token: session ? session.access_token : null, guestId: getGuestId() });
                 }).catch(() => {
-                    cb({ token: null });
+                    cb({ token: null, guestId: getGuestId() });
                 });
             } else {
-                cb({ token: null });
+                cb({ token: null, guestId: getGuestId() });
             }
         }
     });
@@ -731,12 +745,60 @@ function updateAuthUI(userProfile = null) {
     }
 }
 
+// 對方斷線寬限：顯示等待重連倒數
+let opponentGraceInterval = null;
+
+function showOpponentDisconnected(graceEndsAt) {
+    clearOpponentGraceDisplay();
+    const statusEl = document.getElementById('action-status');
+    if (!statusEl) return;
+    const update = () => {
+        const left = Math.max(0, Math.ceil((graceEndsAt - Date.now()) / 1000));
+        statusEl.innerText = `對方已斷線，等待重連（剩餘 ${left} 秒）`;
+        statusEl.style.color = '#f59e0b';
+        if (left <= 0) clearOpponentGraceDisplay();
+    };
+    update();
+    opponentGraceInterval = setInterval(update, 500);
+}
+
+function clearOpponentGraceDisplay() {
+    if (opponentGraceInterval) {
+        clearInterval(opponentGraceInterval);
+        opponentGraceInterval = null;
+    }
+}
+
 function bindSocketEvents() {
     if (!socket) return;
 
     socket.on('connect', () => {
         fetchFriendList();
         fetchFriendRequests();
+    });
+
+    // 自己斷線：提示正在重新連線（socket.io 會自動重連）
+    socket.on('disconnect', () => {
+        if (document.getElementById('game-stage').style.display === 'block' && !isGameOver) {
+            document.getElementById('action-status').innerText = '連線中斷，嘗試重新連線…';
+        }
+    });
+
+    // 對方斷線：顯示 30 秒寬限倒數
+    socket.on('opponentDisconnected', ({ graceEndsAt }) => {
+        if (document.getElementById('game-stage').style.display === 'block' && !isGameOver) {
+            showOpponentDisconnected(graceEndsAt);
+        }
+    });
+
+    // 對方在寬限內回來：恢復行動提示
+    socket.on('opponentReconnected', () => {
+        clearOpponentGraceDisplay();
+        const statusEl = document.getElementById('action-status');
+        if (statusEl && document.getElementById('game-stage').style.display === 'block' && !isGameOver) {
+            statusEl.innerText = '對方已回來，請選擇本回合行動';
+            statusEl.style.color = '#10b981';
+        }
     });
 
     socket.on('onlineCountUpdate', (count) => {
@@ -820,8 +882,9 @@ function bindSocketEvents() {
         selectedPiece = null;
         controlsLocked = false;
 
-        // 新對局開始：關掉結算畫面、停止排隊等待計時
+        // 新對局開始：關掉結算畫面、停止排隊等待計時、清除斷線倒數
         stopMatchmakingTimer();
+        clearOpponentGraceDisplay();
         document.getElementById('game-over-modal').style.display = 'none';
         resetRematchUI();
         
@@ -919,6 +982,7 @@ function bindSocketEvents() {
         
         if (result.gameOver) {
             isGameOver = true;
+            clearOpponentGraceDisplay();
             selectedPiece = null;
             document.getElementById('action-status').innerText = '🏁 對局結束';
             document.getElementById('action-status').style.color = '#ef4444';

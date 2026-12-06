@@ -332,6 +332,8 @@ function getChineseName(type) {
 function handleRoomTimeout(roomId) {
     const room = rooms[roomId];
     if (!room) return;
+    // 斷線寬限中不判超時：計時已暫停，等玩家回來或寬限逾時結算
+    if (room.grace) return;
 
     // 安全網：回合計時器若在商店階段觸發，改走商店逾時（跳過購買），不判超時輸贏
     if (room.gameState && room.gameState.isShopPhase) {
@@ -379,19 +381,132 @@ function clearShopTimer(room) {
     }
 }
 
-function startShopTimer(roomId) {
+function startShopTimer(roomId, ms = SHOP_TIMEOUT_MS) {
     const room = rooms[roomId];
-    if (!room) return;
+    if (!room || room.grace) return;
     clearShopTimer(room);
-    const endTime = Date.now() + SHOP_TIMEOUT_MS;
+    const endTime = Date.now() + ms;
     room.shopEndTime = endTime;
     io.to(roomId).emit('shopTimerSync', {
         endTime: endTime,
-        duration: SHOP_TIMEOUT_MS
+        duration: ms
     });
     room.shopTimerId = setTimeout(() => {
         handleShopTimeout(roomId);
-    }, SHOP_TIMEOUT_MS);
+    }, ms);
+}
+
+// 斷線寬限：玩家斷線先不等結算，給 30 秒等他回來
+const DISCONNECT_GRACE_MS = 30000;
+
+// 驗證前端帶來的訪客識別：只接受英數字、底線、連字號，4 到 64 字元
+function normalizeGuestId(value) {
+    if (typeof value !== 'string') return null;
+    const id = value.trim();
+    if (!/^[A-Za-z0-9_-]{4,64}$/.test(id)) return null;
+    return id;
+}
+
+function clearDisconnectGrace(room) {
+    if (room && room.grace) {
+        if (room.grace.timerId) clearTimeout(room.grace.timerId);
+        room.grace = null;
+    }
+}
+
+// 開始寬限：暫停回合與商店計時，30 秒後呼叫 onExpire
+function startDisconnectGrace(room, role, userId, onExpire) {
+    if (room.timerId) {
+        clearTimeout(room.timerId);
+        room.timerId = null;
+    }
+    if (room.shopTimerId) {
+        clearTimeout(room.shopTimerId);
+        room.shopTimerId = null;
+        room.shopRemainingMs = Math.max(0, (room.shopEndTime || 0) - Date.now());
+    }
+    room.grace = {
+        timerId: setTimeout(() => { onExpire(); }, DISCONNECT_GRACE_MS),
+        endsAt: Date.now() + DISCONNECT_GRACE_MS,
+        firstRole: role,
+        userIds: { [role]: userId }
+    };
+}
+
+// 依使用者識別找出可重連的位置（寬限中且該位置已斷線）
+function pickRejoinRole(grace, userId) {
+    if (!grace || !grace.userIds || !userId) return null;
+    if (grace.userIds.p1 === userId) return 'p1';
+    if (grace.userIds.p2 === userId) return 'p2';
+    return null;
+}
+
+// 寬限逾時：按原本的斷線規則結算
+function settleDisconnect(roomId, role) {
+    const room = rooms[roomId];
+    if (!room) return;
+    clearDisconnectGrace(room);
+    const loserRole = role === 'p1' ? '藍方' : '紅方';
+    const winnerRole = role === 'p1' ? '紅方獲勝！' : '藍方獲勝！';
+    const winnerKey = role === 'p1' ? 'p2' : 'p1';
+    const endReason = `${loserRole}斷線`;
+    room.roundsCount = (room.roundsCount || 0) + 1;
+    const logMsg = `${loserRole}與伺服器斷開連線。\n🏁 ${winnerRole}`;
+    room.battleLogs.push(`第 ${room.roundsCount} 回合：\n${logMsg}`);
+    endGame(roomId, logMsg, endReason, winnerKey);
+}
+
+// 玩家在寬限內回來：把位置換成新的 socket，繼續同一局
+function rejoinRoom(io, room, roomId, role, socket, timers) {
+    clearDisconnectGrace(room);
+    room[role] = socket.id;
+    socket.join(roomId);
+    if (room.gameState && room.gameState.isShopPhase) {
+        const remaining = room.shopRemainingMs || 0;
+        room.shopRemainingMs = 0;
+        if (remaining > 0) timers.startShopTimer(roomId, remaining);
+        else timers.handleShopTimeout(roomId);
+    } else {
+        timers.startRoomTimer(roomId);
+    }
+    const oppRole = role === 'p1' ? 'p2' : 'p1';
+    const oppId = room[oppRole];
+    let opponent = {
+        username: oppRole === 'p1' ? (room.p1Name || '藍方') : (room.p2Name || '紅方'),
+        avatarUrl: '',
+        mmr: 900
+    };
+    if (oppId === 'ai_robot') {
+        opponent = { username: '電腦 AI (單人練習)', avatarUrl: '', mmr: 1200 };
+    } else if (oppId) {
+        const oppSocket = io.sockets.sockets.get(oppId);
+        if (oppSocket && oppSocket.user) {
+            opponent = {
+                username: oppSocket.user.username,
+                avatarUrl: oppSocket.user.avatarUrl || '',
+                mmr: oppSocket.user.mmr || 900
+            };
+        }
+    }
+    socket.emit('gameStart', { roomId, role, state: room.gameState, opponent });
+    if (oppId && oppId !== 'ai_robot') {
+        const oppSocket = io.sockets.sockets.get(oppId);
+        if (oppSocket) oppSocket.emit('opponentReconnected', { role });
+    }
+}
+
+// 連線進來時，檢查是不是寬限中斷線的玩家，是的話回到同一局
+function tryRejoinGame(socket) {
+    if (!socket.user || !socket.user.id) return;
+    for (const roomId in rooms) {
+        const room = rooms[roomId];
+        if (!room.grace) continue;
+        const role = pickRejoinRole(room.grace, socket.user.id);
+        if (!role) continue;
+        if (io.sockets.sockets.get(room[role])) continue;
+        rejoinRoom(io, room, roomId, role, socket, { startRoomTimer, startShopTimer, handleShopTimeout });
+        break;
+    }
 }
 
 function handleShopTimeout(roomId) {
@@ -407,7 +522,7 @@ function handleShopTimeout(roomId) {
 // 啟動計時器
 function startRoomTimer(roomId) {
     const room = rooms[roomId];
-    if (!room) return;
+    if (!room || room.grace) return;
 
     if (room.timerId) {
         clearTimeout(room.timerId);
@@ -436,6 +551,7 @@ async function endGame(roomId, logMsg, endReason, winnerKey) {
         room.timerId = null;
     }
     clearShopTimer(room);
+    clearDisconnectGrace(room);
 
     // 只有隨機匹配（matchmaking）模式會結算 MMR 積分與勝敗
     const isMatchmaking = roomId.startsWith('match_');
@@ -551,11 +667,15 @@ async function endGame(roomId, logMsg, endReason, winnerKey) {
 // Socket.IO 身份驗證 Middleware
 io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
-    
+
+    // 訪客識別：前端存在 localStorage 的 guestId，重連後仍認得同一名訪客；
+    // 沒帶或不合法時退回用 socket.id（舊客戶端行為不變）
+    const authGuestId = normalizeGuestId(socket.handshake.auth?.guestId);
+
     // 預設訪客身分
     socket.user = {
-        id: socket.id,
-        username: `訪客-${socket.id.substring(0, 6)}`,
+        id: authGuestId ? `guest:${authGuestId}` : socket.id,
+        username: authGuestId ? `訪客-${authGuestId.substring(0, 6)}` : `訪客-${socket.id.substring(0, 6)}`,
         avatarUrl: '',
         wins: 0,
         losses: 0,
@@ -645,6 +765,9 @@ io.on('connection', (socket) => {
         onlineUsers[socket.user.id] = socket.id;
         notifyFriendsStatus(socket.user.id, true);
     }
+
+    // 斷線寬限內回來：回到同一局繼續打
+    tryRejoinGame(socket);
 
     socket.emit('activeGamesUpdate', getActiveGamesList());
     socket.emit('historyUpdate', gameHistory);
@@ -1580,27 +1703,40 @@ io.on('connection', (socket) => {
                 broadcastActiveGames();
             }
 
-            // 選手斷線
+            // 選手斷線：先給 30 秒寬限，等他重連；逾時才按原本規則結算
             if (room.p1 === socket.id || room.p2 === socket.id) {
+                const role = room.p1 === socket.id ? 'p1' : 'p2';
                 // 如果房間還沒有對手加入就斷線，直接刪除
                 if (!room.p2) {
                     if (room.timerId) clearTimeout(room.timerId);
+                    clearShopTimer(room);
+                    clearDisconnectGrace(room);
                     delete rooms[roomId];
                     broadcastActiveGames();
                     continue;
                 }
 
-                const opponentId = room.p1 === socket.id ? room.p2 : room.p1;
-                const loserRole = room.p1 === socket.id ? '藍方' : '紅方';
-                const winnerRole = room.p1 === socket.id ? '紅方獲勝！' : '藍方獲勝！';
-                const winnerKey = room.p1 === socket.id ? 'p2' : 'p1';
-                const endReason = `${loserRole}斷線`;
-                
-                room.roundsCount = (room.roundsCount || 0) + 1;
-                const logMsg = `${loserRole}與伺服器斷開連線。\n🏁 ${winnerRole}`;
-                room.battleLogs.push(`第 ${room.roundsCount} 回合：\n${logMsg}`);
-                
-                endGame(roomId, logMsg, endReason, winnerKey);
+                const userId = socket.user ? socket.user.id : null;
+                if (room.grace) {
+                    // 另一名玩家已在寬限中：只登記這名玩家，不重設計時
+                    room.grace.userIds[role] = userId;
+                } else {
+                    startDisconnectGrace(room, role, userId, () => {
+                        settleDisconnect(roomId, role);
+                    });
+                    // 通知仍在線的真人對手（AI 不用通知）
+                    const opponentId = role === 'p1' ? room.p2 : room.p1;
+                    if (opponentId && opponentId !== 'ai_robot') {
+                        const opp = io.sockets.sockets.get(opponentId);
+                        if (opp) {
+                            opp.emit('opponentDisconnected', {
+                                role,
+                                graceEndsAt: room.grace.endsAt,
+                                graceSeconds: DISCONNECT_GRACE_MS / 1000
+                            });
+                        }
+                    }
+                }
             }
         }
         broadcastOnlineCount();
