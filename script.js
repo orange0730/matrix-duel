@@ -1175,7 +1175,7 @@ function bindSocketEvents() {
                     <span class="history-players"><b>${entry.p1}</b> vs <b>${entry.p2}</b></span>
                     ${resultBadge}
                 </div>
-                <div class="history-summary">${entry.endReason} (${entry.roundsCount} 回合)</div>
+                <div class="history-summary">${entry.endReason} (${entry.roundsCount} 回合${formatHistoryApSpent(entry)})</div>
             `;
             item.onclick = () => showHistoryDetails(entry.gameId);
             listEl.appendChild(item);
@@ -1469,6 +1469,15 @@ function closeGameOverModal() {
 }
 
 let currentBattleReport = null;
+
+// 歷史列表的 AP 摘要：只有紀錄帶著完整 apSpent 才顯示。
+// 舊紀錄沒有這個欄位時回傳空字串，不顯示 0 或 undefined。
+function formatHistoryApSpent(entry) {
+    if (!entry || !entry.apSpent ||
+        !Number.isFinite(entry.apSpent.p1) ||
+        !Number.isFinite(entry.apSpent.p2)) return '';
+    return `，藍方 ${entry.apSpent.p1} AP、紅方 ${entry.apSpent.p2} AP`;
+}
 
 // 戰報複製文字：只寫可算出的事實，不寫勝負歸因、不寫評語
 function formatBattleReportText(report) {
