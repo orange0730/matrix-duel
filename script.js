@@ -1831,8 +1831,48 @@ function renderAiPracticeRecord() {
 
 // 每日一局：只用這台瀏覽器的 localStorage 記今天有沒有打完一局。
 // 存當地日期字串 YYYY-MM-DD；AI 局、匹配局、好友房都算，觀戰不算。
-// 沒有獎勵，也沒有連續天數，只標記今天打了沒。
+// 沒有獎勵，只寫今天打了沒。
 const DAILY_GAME_KEY = 'matrix-duel-daily-game';
+
+// 每日一局連續天數（製作人循環 30）：另外一個 key 存 {lastDate, streak}，
+// 日期計算沿用 getDailyGameDateString。每天第一次打完一局，連續天數加 1；
+// 中間斷一天就從 1 重新算；同一天打多局只算一次。沒有獎勵，只寫天數。
+const DAILY_STREAK_KEY = 'matrix-duel-daily-streak';
+
+function getYesterdayDateString(date) {
+    const d = date || new Date();
+    const y = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
+    return getDailyGameDateString(y);
+}
+
+function parseDailyStreakValue(raw) {
+    if (!raw) return null;
+    try {
+        const v = JSON.parse(raw);
+        if (v && typeof v.lastDate === 'string' &&
+            Number.isFinite(v.streak) && v.streak >= 1) {
+            return { lastDate: v.lastDate, streak: Math.floor(v.streak) };
+        }
+    } catch (e) {}
+    return null;
+}
+
+function getDailyStreak(date) {
+    let raw = null;
+    try {
+        raw = localStorage.getItem(DAILY_STREAK_KEY);
+    } catch (e) {
+        return 0;
+    }
+    const v = parseDailyStreakValue(raw);
+    if (!v) return 0;
+    const today = getDailyGameDateString(date);
+    // 最後一次是今天或昨天，連續天數還在；更早之前就斷了。
+    if (v.lastDate === today || v.lastDate === getYesterdayDateString(date)) {
+        return v.streak;
+    }
+    return 0;
+}
 
 function getDailyGameDateString(date) {
     const d = date || new Date();
@@ -1854,18 +1894,33 @@ function isDailyGameDone(date) {
 
 function markDailyGameDone(date) {
     if (myRole === 'spectator') return false;
+    const today = getDailyGameDateString(date);
     try {
-        localStorage.setItem(DAILY_GAME_KEY, getDailyGameDateString(date));
+        localStorage.setItem(DAILY_GAME_KEY, today);
     } catch (e) {
         return false;
     }
+    // 連續天數：昨天有打就加 1，今天已經打過就不重算，其他情況從 1 開始。
+    try {
+        const v = parseDailyStreakValue(localStorage.getItem(DAILY_STREAK_KEY));
+        let streak = 1;
+        if (v) {
+            if (v.lastDate === today) streak = v.streak;
+            else if (v.lastDate === getYesterdayDateString(date)) streak = v.streak + 1;
+        }
+        localStorage.setItem(DAILY_STREAK_KEY, JSON.stringify({ lastDate: today, streak }));
+    } catch (e) {}
     return true;
 }
 
 function renderDailyGameStatus(date) {
     const el = document.getElementById('daily-game-status');
     if (!el) return;
-    el.innerText = isDailyGameDone(date) ? '今日對局：已完成' : '今日對局：還沒打';
+    const done = isDailyGameDone(date);
+    const streak = getDailyStreak(date);
+    let text = done ? '今日對局：已完成' : '今日對局：還沒打';
+    if (streak >= 1) text += `，連續 ${streak} 天`;
+    el.innerText = text;
 }
 
 function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2MmrChange = 0, battleReport = null) {

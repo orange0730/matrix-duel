@@ -1,7 +1,8 @@
 // tests/daily-game.test.js — 每日一局（製作人循環 16）
 // 用法：node tests/daily-game.test.js（不需套件、不需啟動伺服器）
 // 只用瀏覽器 localStorage 記當地日期字串；AI 局、匹配局、好友房打完都算，
-// 觀戰不算。大廳只顯示今天打了沒，不宣稱獎勵，不寫連續天數。
+// 觀戰不算。大廳只顯示今天打了沒，不宣稱獎勵。連續天數是製作人循環 30 加的，
+// 只寫天數，不寫連勝，不宣稱獎勵。
 // 資料損壞或 localStorage 不能用時不當掉，顯示還沒打。
 const fs = require('fs');
 const path = require('path');
@@ -77,16 +78,16 @@ check('AI 局打完標記完成',
 check('存的是當天日期字串',
     store['matrix-duel-daily-game'] === '2026-12-07');
 renderDailyGameStatus(d7);
-check('打完後大廳顯示已完成',
-    els['daily-game-status'].innerText === '今日對局：已完成');
+check('打完後大廳顯示已完成（循環 30 起加連續天數）',
+    els['daily-game-status'].innerText === '今日對局：已完成，連續 1 天');
 check('同一天再打一次仍是完成，不會出錯',
     markDailyGameDone(d7) === true && isDailyGameDone(d7) === true);
 
 // 4. 換日後回到未完成
 check('換日後回到未完成', isDailyGameDone(d8) === false);
 renderDailyGameStatus(d8);
-check('換日後大廳顯示還沒打',
-    els['daily-game-status'].innerText === '今日對局：還沒打');
+check('換日後大廳顯示還沒打（昨天打過，連續天數還在）',
+    els['daily-game-status'].innerText === '今日對局：還沒打，連續 1 天');
 check('隔天打完標記新日期',
     markDailyGameDone(d8) === true && store['matrix-duel-daily-game'] === '2026-12-08');
 
@@ -160,8 +161,8 @@ check('大廳有今日對局顯示位置', html.includes('id="daily-game-status"
 check('大廳預設寫還沒打', html.includes('今日對局：還沒打'));
 check('沒有宣稱獎勵', !/獎勵|獎品|領取/.test(
     (html.match(/id="daily-game-status"[^<]*>([^<]*)/) || [])[1] || ''));
-check('沒有寫連續天數或連勝', !/連續|連勝|天數/.test(script.slice(blockStart, blockEnd)) &&
-    !/連續|連勝|天數/.test(
+check('沒有寫連勝', !/連勝/.test(script.slice(blockStart, blockEnd)) &&
+    !/連勝/.test(
         (html.match(/id="daily-game-status"[^<]*>([^<]*)/) || [])[1] || ''));
 check('新文字沒有 emoji', !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test('今日對局：還沒打') &&
     !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test('今日對局：已完成'));
