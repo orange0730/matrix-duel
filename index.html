@@ -124,6 +124,15 @@
             </div>
             <p id="lobby-status" class="status-msg"></p>
 
+            <!-- 排隊轉 AI 提示（製作人循環 21）：頁面內按鈕，取代瀏覽器 confirm() -->
+            <div id="queue-ai-prompt" class="queue-ai-prompt" style="display: none;">
+                <p id="queue-ai-prompt-text" class="queue-ai-prompt-text"></p>
+                <div class="queue-ai-prompt-actions">
+                    <button type="button" class="primary-btn" onclick="acceptQueueAiPrompt()">打電腦</button>
+                    <button type="button" class="secondary-btn" onclick="declineQueueAiPrompt()">繼續等</button>
+                </div>
+            </div>
+
             <!-- 好友系統面板 -->
             <div id="friends-board" class="friends-board">
                 <!-- 已登入好友系統 -->

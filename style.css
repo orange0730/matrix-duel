@@ -80,6 +80,29 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
 .join-room button { background: #ca8a04; }
 .status-msg { color: #eab308; font-size: 0.85rem; margin-top: 10px; }
 .invite-link-text { word-break: break-all; }
+
+/* 排隊轉 AI 提示列（製作人循環 21） */
+.queue-ai-prompt {
+    background: #1c1917;
+    border: 1px solid #57534e;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-top: 10px;
+    text-align: left;
+}
+.queue-ai-prompt-text {
+    font-size: 0.9rem;
+    color: #fde68a;
+    line-height: 1.5;
+    margin: 0 0 8px 0;
+}
+.queue-ai-prompt-actions {
+    display: flex;
+    gap: 8px;
+}
+.queue-ai-prompt-actions button {
+    flex: 1;
+}
 #copy-invite-btn { width: auto; margin: 6px 0 0 0; padding: 6px 12px; }
 .board { display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr); gap: 4px; background-color: #1a1a2e; padding: 8px; border-radius: 16px; aspect-ratio: 1/1; margin-bottom: 15px; box-shadow: 0 20px 40px -15px rgba(0,0,0,0.7); }
 .cell { background-color: #07070c; border-radius: 6px; display: flex; justify-content: center; align-items: center; transition: background-color 0.2s; }

@@ -140,6 +140,7 @@ function stopMatchmakingTimer() {
 
 function startMatchmakingTimer() {
     stopMatchmakingTimer();
+    hideQueueAiPrompt();
     matchmakingWaitSeconds = 0;
     updateMatchmakingStatus();
     matchmakingWaitInterval = setInterval(() => {
@@ -148,7 +149,17 @@ function startMatchmakingTimer() {
     }, 1000);
 }
 
-// 排隊逾時仍無人：詢問是否改打電腦 AI；拒絕就繼續排隊，18 秒後再問一次
+// 排隊轉 AI 提示（製作人循環 21）：頁面內按鈕，不用瀏覽器 confirm()。
+// 排隊逾時仍無人：顯示提示列；按「打電腦」改打 AI，按「繼續等」就留在
+// 排隊裡，18 秒後再問一次；不按任何按鈕就一直留在排隊，不會自動轉 AI。
+let queueAiPromptData = null;
+
+function hideQueueAiPrompt() {
+    const el = document.getElementById('queue-ai-prompt');
+    if (el) el.style.display = 'none';
+    queueAiPromptData = null;
+}
+
 function promptSwitchToAI(data) {
     // 正在對局中就不詢問（以遊戲畫面是否顯示為準；currentRoomId / isGameOver
     // 在返回大廳後仍保留上一場的值，不能拿來判斷）
@@ -156,13 +167,25 @@ function promptSwitchToAI(data) {
     stopMatchmakingTimer();
     const waited = data?.waitedMs ? Math.round(data.waitedMs / 1000) : QUEUE_AI_WAIT_SECONDS;
     const online = data?.onlineCount ?? onlineCount;
-    if (confirm(`排隊已超過 ${waited} 秒，目前在線 ${online} 人、沒有其他玩家在排隊，要不要先打電腦 AI？\n（AI 局為單人練習，不計 Elo 積分）`)) {
-        socket.emit('leaveMatchmaking');
-        startAIGame();
-    } else {
-        startMatchmakingTimer();
-        matchmakingAiPromptTimer = setTimeout(() => promptSwitchToAI(data), QUEUE_AI_WAIT_SECONDS * 1000);
-    }
+    queueAiPromptData = data;
+    const textEl = document.getElementById('queue-ai-prompt-text');
+    if (textEl) textEl.innerText = `等了一陣子還沒人，要不要先打電腦？（已排隊 ${waited} 秒，目前在線 ${online} 人；AI 局為單人練習，不計 Elo 積分）`;
+    const el = document.getElementById('queue-ai-prompt');
+    if (el) el.style.display = 'block';
+}
+
+function acceptQueueAiPrompt() {
+    hideQueueAiPrompt();
+    if (!socket) return;
+    socket.emit('leaveMatchmaking');
+    startAIGame();
+}
+
+function declineQueueAiPrompt() {
+    const data = queueAiPromptData;
+    hideQueueAiPrompt();
+    startMatchmakingTimer();
+    matchmakingAiPromptTimer = setTimeout(() => promptSwitchToAI(data), QUEUE_AI_WAIT_SECONDS * 1000);
 }
 
 function startMatchmaking(targetId = null) {
@@ -1025,6 +1048,7 @@ function bindSocketEvents() {
 
         // 新對局開始：關掉結算畫面、停止排隊等待計時、清除斷線倒數
         stopMatchmakingTimer();
+        hideQueueAiPrompt();
         clearOpponentGraceDisplay();
         document.getElementById('game-over-modal').style.display = 'none';
         resetRematchUI();
