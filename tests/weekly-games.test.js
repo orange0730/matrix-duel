@@ -135,13 +135,13 @@ currentUser = { username: ME };
 socket = { id: 'zzzzzz000000' };
 localHistory = weekGames;
 renderWeeklyGames(wed);
-check('大廳顯示本週對局 4 局', els['weekly-games'].innerText === '本週對局：4 局');
+check('大廳顯示本週對局 4 局', els['weekly-games'].innerText === '本週對局：4 局，勝 0、敗 0、平手 0');
 localHistory = [];
 renderWeeklyGames(wed);
-check('沒有歷史紀錄顯示 0 局', els['weekly-games'].innerText === '本週對局：0 局');
+check('沒有歷史紀錄顯示 0 局', els['weekly-games'].innerText === '本週對局：0 局，勝 0、敗 0、平手 0');
 localHistory = mixedGames;
 renderWeeklyGames(wed);
-check('大廳只顯示我的局數', els['weekly-games'].innerText === '本週對局：1 局');
+check('大廳只顯示我的局數', els['weekly-games'].innerText === '本週對局：1 局，勝 0、敗 0、平手 0');
 
 // 10. 接線：index.html 有元素與說明、script.js 在歷史更新與進大廳時重畫、後端沒動
 check('index.html 有 weekly-games 元素', html.includes('id="weekly-games"'));

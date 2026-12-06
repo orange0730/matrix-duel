@@ -2015,25 +2015,38 @@ function getWeekStart(date) {
     return new Date(d.getFullYear(), d.getMonth(), d.getDate() - offset, 0, 0, 0, 0);
 }
 
-function countWeeklyGames(history, myName, now) {
-    if (!Array.isArray(history) || !myName) return 0;
+// 本週對局勝敗（製作人循環 34）：勝負從歷史紀錄的 winner 欄位判
+// （'p1' / 'p2' / 'draw'）。winner 缺失或不合法的那局只算局數，
+// 不算進勝敗平手。只寫數字，不寫勝負歸因、不比較、不寫評語。
+function countWeeklyRecord(history, myName, now) {
+    const record = { games: 0, wins: 0, losses: 0, draws: 0 };
+    if (!Array.isArray(history) || !myName) return record;
     const start = getWeekStart(now);
     const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
-    let count = 0;
     for (const entry of history) {
         if (!entry || (entry.p1 !== myName && entry.p2 !== myName)) continue;
         if (!entry.date) continue;
         const t = new Date(entry.date).getTime();
         if (!Number.isFinite(t)) continue;
-        if (t >= start.getTime() && t < end.getTime()) count++;
+        if (t < start.getTime() || t >= end.getTime()) continue;
+        record.games++;
+        const myRole = entry.p1 === myName ? 'p1' : 'p2';
+        if (entry.winner === 'draw') record.draws++;
+        else if (entry.winner === myRole) record.wins++;
+        else if (entry.winner === 'p1' || entry.winner === 'p2') record.losses++;
     }
-    return count;
+    return record;
+}
+
+function countWeeklyGames(history, myName, now) {
+    return countWeeklyRecord(history, myName, now).games;
 }
 
 function renderWeeklyGames(now) {
     const el = document.getElementById('weekly-games');
     if (!el) return;
-    el.innerText = `本週對局：${countWeeklyGames(localHistory, getWeeklyPlayerName(), now)} 局`;
+    const r = countWeeklyRecord(localHistory, getWeeklyPlayerName(), now);
+    el.innerText = `本週對局：${r.games} 局，勝 ${r.wins}、敗 ${r.losses}、平手 ${r.draws}`;
 }
 
 function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2MmrChange = 0, battleReport = null) {
