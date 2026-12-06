@@ -1521,6 +1521,25 @@ function getChineseName(type) {
     return names[type] || type;
 }
 
+// 推薦陣容一鍵選取（v1.06，提案 2 的低風險切片）：只改兩個下拉選單，
+// 沿用 onPieceSelectChange 做去重檢查，不動配對、結算與後端邏輯。
+const RECOMMENDED_LINEUPS = {
+    'assault,defense': '⚖️ 均衡開局：突擊兵衝鋒撞國王，防禦兵充能擋攻擊，新手第一局就用這個。',
+    'assassin,disrupter': '🗡️ 刺殺快攻：刺客 5x5 變陣貼身斬首，干擾者把敵陣傳送走，進攻型。',
+    'bastion,defense': '🛡️ 鐵壁防守：堡壘佔兩格擋下衝鋒，防禦兵充能補盾，慢慢磨贏。'
+};
+
+function applyRecommendedLineup(p1, p2) {
+    const p1Select = document.getElementById('piece1-select');
+    const p2Select = document.getElementById('piece2-select');
+    const desc = document.getElementById('lineup-desc');
+    if (!p1Select || !p2Select || p1 === p2) return;
+    p1Select.value = p1;
+    p2Select.value = p2;
+    if (desc) desc.innerText = RECOMMENDED_LINEUPS[`${p1},${p2}`] || '';
+    onPieceSelectChange();
+}
+
 function onPieceSelectChange() {
     const p1 = document.getElementById('piece1-select').value;
     const p2 = document.getElementById('piece2-select').value;

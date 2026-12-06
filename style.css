@@ -892,6 +892,38 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     margin: 8px 0 0 0;
     color: #ef4444;
 }
+.lineup-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 12px;
+}
+.lineup-presets-label {
+    font-size: 0.8rem;
+    color: #94a3b8;
+    width: 100%;
+}
+.lineup-preset-btn {
+    flex: 1;
+    padding: 8px 6px;
+    border-radius: 8px;
+    border: 1px solid #4338ca;
+    background: #1e1b4b;
+    color: #e0e7ff;
+    font-size: 0.85rem;
+    font-family: inherit;
+    cursor: pointer;
+}
+.lineup-preset-btn:hover {
+    background: #312e81;
+}
+.lineup-desc {
+    font-size: 0.85rem;
+    color: #cbd5e1;
+    margin: 8px 0 0 0;
+}
+
 
 /* 更新日誌 */
 .changelog-board {

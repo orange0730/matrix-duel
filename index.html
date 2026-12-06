@@ -85,6 +85,13 @@
                     </div>
                 </div>
                 <p id="selection-warning" class="warning-msg" style="display: none; color: #ff4d4f; font-weight: bold; margin-top: 8px;"></p>
+                <div class="lineup-presets">
+                    <span class="lineup-presets-label">推薦陣容，一鍵選取：</span>
+                    <button type="button" class="lineup-preset-btn" onclick="applyRecommendedLineup('assault', 'defense')">⚖️ 均衡開局</button>
+                    <button type="button" class="lineup-preset-btn" onclick="applyRecommendedLineup('assassin', 'disrupter')">🗡️ 刺殺快攻</button>
+                    <button type="button" class="lineup-preset-btn" onclick="applyRecommendedLineup('bastion', 'defense')">🛡️ 鐵壁防守</button>
+                </div>
+                <p id="lineup-desc" class="lineup-desc">⚖️ 均衡開局：突擊兵衝鋒撞國王，防禦兵充能擋攻擊，新手第一局就用這個。</p>
             </div>
 
             <button onclick="startMatchmaking(null)" class="primary-btn" id="find-match-btn">尋找線上對手</button>
