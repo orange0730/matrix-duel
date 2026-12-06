@@ -1921,12 +1921,14 @@ function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2Mmr
         battleReport.apSpent && Number.isFinite(battleReport.apSpent.p1) &&
         Number.isFinite(battleReport.apSpent.p2)) {
         currentBattleReport = battleReport;
+        const durationText = formatGameDuration(battleReport.durationSeconds);
         statsHtml += `
             <div class="game-over-stats-box battle-report-box">
                 <p>📊 <b>客觀戰報（僅統計）：</b></p>
                 <p>總回合數：${battleReport.rounds} 回合</p>
                 <p>藍方累計消耗 AP：${battleReport.apSpent.p1}</p>
                 <p>紅方累計消耗 AP：${battleReport.apSpent.p2}</p>
+                ${durationText ? `<p>對局用時：${durationText}</p>` : ''}
                 ${formatBattleReportRounds(battleReport)}
                 <button type="button" class="share-battle-report-btn" onclick="copyBattleReport(this)">複製戰報</button>
             </div>
@@ -1960,6 +1962,20 @@ function formatBattleReportRounds(report) {
         .join('');
     if (!rows) return '';
     return `<details class="battle-report-rounds"><summary>每回合 AP 明細</summary>${rows}</details>`;
+}
+
+// 對局用時文字：只寫數字，不做勝負歸因、不比較、不寫評語。
+// 不到一分鐘寫秒，超過一分鐘寫分秒，超過一小時再加小時；
+// 不是合法數字時回傳空字串，不顯示用時、不顯示 0。
+function formatGameDuration(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) return '';
+    const total = Math.floor(seconds);
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    if (hours > 0) return `${hours} 小時 ${minutes} 分 ${secs} 秒`;
+    if (minutes > 0) return `${minutes} 分 ${secs} 秒`;
+    return `${secs} 秒`;
 }
 
 // ---- 全新兵種輔助函式 ----

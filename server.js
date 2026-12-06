@@ -234,6 +234,9 @@ function saveGameHistory(roomId, room, winnerKey, endReason) {
             .filter(e => e && Number.isFinite(e.round) && Number.isFinite(e.p1) && Number.isFinite(e.p2))
             .map(e => ({ round: e.round, p1: e.p1, p2: e.p2 }));
     }
+    if (Number.isFinite(room.durationSeconds)) {
+        historyEntry.durationSeconds = room.durationSeconds;
+    }
     gameHistory.unshift(historyEntry);
     if (gameHistory.length > 20) {
         gameHistory = gameHistory.slice(0, 20);
@@ -719,6 +722,12 @@ async function endGame(roomId, logMsg, endReason, winnerKey) {
             .filter(e => e && Number.isFinite(e.round) && Number.isFinite(e.p1) && Number.isFinite(e.p2))
             .map(e => ({ round: e.round, p1: e.p1, p2: e.p2 }));
         if (validRounds.length > 0) battleReport.apSpentByRound = validRounds;
+    }
+    // 對局用時：結束時間減開局時間；沒有 startedAt 的房間不帶用時
+    const durationSeconds = computeGameDurationSeconds(room.startedAt, Date.now());
+    if (durationSeconds !== null) {
+        battleReport.durationSeconds = durationSeconds;
+        room.durationSeconds = durationSeconds;
     }
     const result = {
         gameState: room.gameState,
@@ -1957,6 +1966,13 @@ function resolveShopPhase(roomId) {
     });
 
     startRoomTimer(roomId);
+}
+
+// 對局用時（秒）：結束時間減開局時間；開局時間缺失或不合法時回傳 null，
+// 戰報就不顯示用時。未來時間算 0 秒，不出現負數。
+function computeGameDurationSeconds(startedAt, nowMs) {
+    if (!Number.isFinite(startedAt) || !Number.isFinite(nowMs)) return null;
+    return Math.max(0, Math.floor((nowMs - startedAt) / 1000));
 }
 
 // 客觀戰報每回合明細：把某回合雙方花掉的 AP 記進同一筆，
