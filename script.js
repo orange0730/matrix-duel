@@ -212,6 +212,68 @@ function joinPrivate() {
     socket.emit('joinPrivateRoom', { roomId: code, pieces: [p1, p2] });
 }
 
+// ---- 好友房間邀請連結 ----
+// 房間碼就是房間編號，6 位數字。連結只帶房間碼，不帶任何個人資料。
+let currentInviteLink = null;
+
+// 組邀請連結：網址加 ?room=房間碼。房間碼不是 6 位數字就回傳 null。
+function buildInviteLink(origin, roomCode) {
+    if (typeof origin !== 'string' || !origin) return null;
+    if (typeof roomCode !== 'string' || !/^\d{6}$/.test(roomCode)) return null;
+    return `${origin.replace(/\/$/, '')}/?room=${roomCode}`;
+}
+
+// 從網址參數讀房間碼：只有 6 位數字才算數，其他都當作沒有。
+function parseInviteRoomCode(search) {
+    if (typeof search !== 'string' || !search) return null;
+    const code = new URLSearchParams(search).get('room');
+    return code && /^\d{6}$/.test(code) ? code : null;
+}
+
+// 開啟帶 ?room= 的連結進站時，把房間碼填進加入欄位，提醒對方按加入。
+// 不直接幫對方加入，讓他先選好自己的陣容再按加入。
+function applyInviteRoomCode() {
+    if (typeof window === 'undefined' || !window.location) return null;
+    const code = parseInviteRoomCode(window.location.search);
+    if (!code) return null;
+    const input = document.getElementById('room-input');
+    const status = document.getElementById('lobby-status');
+    if (!input) return null;
+    input.value = code;
+    if (status) status.innerText = '已填入好友給的房間碼，按加入就可以開局。';
+    return code;
+}
+
+// 複製邀請連結到剪貼簿：成功顯示已複製，失敗顯示複製失敗，兩秒後恢復原文字
+function copyInviteLink(btn) {
+    const restore = () => { if (btn) btn.innerText = '複製邀請連結'; };
+    if (!currentInviteLink) {
+        if (btn) { btn.innerText = '複製失敗'; setTimeout(restore, 2000); }
+        return Promise.resolve(false);
+    }
+    const done = (ok) => {
+        if (btn) {
+            btn.innerText = ok ? '已複製' : '複製失敗';
+            setTimeout(restore, 2000);
+        }
+        return ok;
+    };
+    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(currentInviteLink).then(() => done(true)).catch(() => done(false));
+    }
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = currentInviteLink;
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return Promise.resolve(done(!!ok));
+    } catch (e) {
+        return Promise.resolve(done(false));
+    }
+}
+
 // ---- 遊戲操作與提交 ----
 function sendAction(action) {
     if (isGameOver || controlsLocked) return;
@@ -864,7 +926,16 @@ function bindSocketEvents() {
     });
 
     socket.on('roomCreated', (roomId) => {
-        document.getElementById('lobby-status').innerHTML = `私房已建！房間碼：<b style="color:#2563eb; font-size:1.2rem">${roomId}</b><br>請將號碼告知好友。`;
+        const link = typeof window !== 'undefined' ? buildInviteLink(window.location.origin, roomId) : null;
+        currentInviteLink = link;
+        if (!link) {
+            document.getElementById('lobby-status').innerHTML = `私房已建！房間碼：<b style="color:#2563eb; font-size:1.2rem">${roomId}</b><br>請將號碼告知好友。`;
+            return;
+        }
+        document.getElementById('lobby-status').innerHTML =
+            `私房已建！房間碼：<b style="color:#2563eb; font-size:1.2rem">${roomId}</b><br>` +
+            `邀請連結：<span id="invite-link-text" class="invite-link-text">${link}</span> ` +
+            `<button id="copy-invite-btn" class="secondary-btn" onclick="copyInviteLink(this)">複製邀請連結</button>`;
     });
 
     socket.on('errorMsg', (msg) => { 
@@ -1420,6 +1491,8 @@ async function initAuth() {
 
 // 執行初始化
 initAuth();
+// 帶邀請連結進站時，先把房間碼填進加入欄位
+applyInviteRoomCode();
 
 // ---- 對局結算彈窗邏輯 ----
 function showRematchNote(text) {

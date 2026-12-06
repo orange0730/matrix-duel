@@ -79,6 +79,8 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
 .join-room input { flex: 1; padding: 12px; border-radius: 8px; border: 1px solid #22223b; background: #080811; color: white; text-align: center; font-size: 1.1rem; font-family: monospace; }
 .join-room button { background: #ca8a04; }
 .status-msg { color: #eab308; font-size: 0.85rem; margin-top: 10px; }
+.invite-link-text { word-break: break-all; }
+#copy-invite-btn { width: auto; margin: 6px 0 0 0; padding: 6px 12px; }
 .board { display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr); gap: 4px; background-color: #1a1a2e; padding: 8px; border-radius: 16px; aspect-ratio: 1/1; margin-bottom: 15px; box-shadow: 0 20px 40px -15px rgba(0,0,0,0.7); }
 .cell { background-color: #07070c; border-radius: 6px; display: flex; justify-content: center; align-items: center; transition: background-color 0.2s; }
 .piece-container {
