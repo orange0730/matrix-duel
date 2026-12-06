@@ -1005,6 +1005,19 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     margin: 8px 0 0 0;
 }
 
+.ai-practice-record {
+    font-size: 0.9rem;
+    color: #e2e8f0;
+    margin: 0 0 2px 0;
+    text-align: left;
+}
+.ai-practice-note {
+    font-size: 0.8rem;
+    color: #94a3b8;
+    margin: 0 0 12px 0;
+    text-align: left;
+}
+
 
 /* 更新日誌 */
 .changelog-board {

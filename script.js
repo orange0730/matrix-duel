@@ -97,6 +97,7 @@ function backToLobby() {
     document.getElementById('lobby').style.display = 'block';
     document.getElementById('game-stage').style.display = 'none';
     document.getElementById('lobby-status').innerText = '';
+    renderAiPracticeRecord();
     document.querySelectorAll('.action-buttons button').forEach(btn => btn.disabled = false);
     selectedPiece = null;
     controlsLocked = false;
@@ -1062,6 +1063,10 @@ function bindSocketEvents() {
             document.getElementById('action-status').innerText = '🏁 對局結束';
             document.getElementById('action-status').style.color = '#ef4444';
             document.getElementById('action-buttons-group').style.display = 'none';
+            // AI 局結算：在 localStorage 累計一筆練習戰績；匹配局與好友房不記
+            const aiOutcome = result.winnerKey === 'draw' ? 'draw' :
+                (result.winnerKey === myRole ? 'victory' : 'defeat');
+            recordAiPracticeResult(aiOutcome);
             // 彈出結算畫面
             showGameOverModal(result.winnerKey, result.endReason, result.log, result.p1MmrChange, result.p2MmrChange, result.battleReport);
         } else {
@@ -1597,6 +1602,47 @@ function copyBattleReport(btn) {
     }
 }
 
+// AI 練習戰績：只存在這台瀏覽器的 localStorage，換裝置或清除瀏覽器資料就歸零。
+// 只記 ai_ 房間，匹配局與好友房不記。
+const AI_PRACTICE_RECORD_KEY = 'matrix-duel-ai-practice-record';
+
+function getAiPracticeRecord() {
+    const empty = { wins: 0, losses: 0, draws: 0 };
+    try {
+        const raw = localStorage.getItem(AI_PRACTICE_RECORD_KEY);
+        if (!raw) return empty;
+        const data = JSON.parse(raw);
+        const num = (v) => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+        return { wins: num(data.wins), losses: num(data.losses), draws: num(data.draws) };
+    } catch (e) {
+        return empty;
+    }
+}
+
+function recordAiPracticeResult(outcome) {
+    // outcome: 'victory' | 'defeat' | 'draw'；觀戰者不記
+    if (myRole === 'spectator') return false;
+    if (!currentRoomId || !currentRoomId.startsWith('ai_')) return false;
+    if (outcome !== 'victory' && outcome !== 'defeat' && outcome !== 'draw') return false;
+    const record = getAiPracticeRecord();
+    if (outcome === 'victory') record.wins += 1;
+    else if (outcome === 'defeat') record.losses += 1;
+    else record.draws += 1;
+    try {
+        localStorage.setItem(AI_PRACTICE_RECORD_KEY, JSON.stringify(record));
+    } catch (e) {
+        return false;
+    }
+    return true;
+}
+
+function renderAiPracticeRecord() {
+    const el = document.getElementById('ai-practice-record');
+    if (!el) return;
+    const r = getAiPracticeRecord();
+    el.innerText = `電腦對戰：勝 ${r.wins}、敗 ${r.losses}、平手 ${r.draws}`;
+}
+
 function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2MmrChange = 0, battleReport = null) {
     const modal = document.getElementById('game-over-modal');
     const titleEl = document.getElementById('game-over-title');
@@ -1614,7 +1660,8 @@ function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2Mmr
             outcome = winnerKey === myRole ? 'victory' : 'defeat';
         }
     }
-    
+
+
     // 1. 設定標題與樣式
     if (isSpectator) {
         titleEl.innerText = "🏁 對局結束";
@@ -2141,3 +2188,5 @@ function submitShopPass() {
     document.getElementById('action-status').innerText = '⚡ 已跳過購買，等候對方選擇...';
     document.getElementById('action-status').style.color = '#fbbf24';
 }
+// 進大廳就顯示 AI 練習戰績（localStorage 沒有資料時顯示 0）
+renderAiPracticeRecord();
