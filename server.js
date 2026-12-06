@@ -159,10 +159,10 @@ function broadcastQueueStatus() {
     io.emit('queueStatusUpdate', topThree);
 }
 
-// 取得活躍房間列表
+// 取得活躍房間列表：只列真人對局，AI 局不列；只含公開資訊
 function getActiveGamesList() {
     return Object.keys(rooms)
-        .filter(roomId => rooms[roomId].p2) // 只顯示對局已開始的房間
+        .filter(roomId => rooms[roomId].p2 && rooms[roomId].p2 !== 'ai_robot') // 只顯示對局已開始的真人房間
         .map(roomId => {
             const room = rooms[roomId];
             return {
@@ -170,7 +170,9 @@ function getActiveGamesList() {
                 p1: room.p1Name || room.p1.substring(0, 6),
                 p2: room.p2Name || room.p2.substring(0, 6),
                 roundsCount: room.roundsCount || 0,
-                spectatorCount: room.spectators ? room.spectators.length : 0
+                spectatorCount: room.spectators ? room.spectators.length : 0,
+                type: roomId.startsWith('match_') ? 'matchmaking' : 'private',
+                elapsedSeconds: room.startedAt ? Math.max(0, Math.floor((Date.now() - room.startedAt) / 1000)) : 0
             };
         });
 }
@@ -1173,7 +1175,8 @@ io.on('connection', (socket) => {
                 roundsCount: 0,
                 battleLogs: [],
                 timerId: null,
-                endTime: null
+                endTime: null,
+                startedAt: Date.now()
             };
             
             const p1Pieces = validatePieces(senderSocket.selectedPieces);
@@ -1241,7 +1244,8 @@ io.on('connection', (socket) => {
             roundsCount: 0,
             battleLogs: [],
             timerId: null,
-            endTime: null
+            endTime: null,
+            startedAt: Date.now()
         };
 
         socket.emit('gameStart', { 
@@ -1421,6 +1425,7 @@ io.on('connection', (socket) => {
             broadcastQueueStatus();
 
             room.p2 = socket.id;
+            room.startedAt = Date.now();
             const s1 = io.sockets.sockets.get(room.p1);
             const s2 = io.sockets.sockets.get(room.p2);
             room.p2Name = s2?.user?.username || `訪客-${socket.id.substring(0, 6)}`;
@@ -1833,7 +1838,8 @@ function startGame(p1Id, p2Id) {
         roundsCount: 0,
         battleLogs: [],
         timerId: null,
-        endTime: null
+        endTime: null,
+        startedAt: Date.now()
     };
 
     // 雙向佇列清理

@@ -308,6 +308,33 @@ function lockControls(msg) {
     renderBoard();
 }
 
+// 觀戰列表：對局類型標籤，只用後端給的 type
+function formatGameType(type) {
+    if (type === 'matchmaking') return '隨機匹配';
+    if (type === 'private') return '好友房';
+    return '對局';
+}
+
+// 觀戰列表：進行時間，不到 1 分鐘就直說，超過 1 小時顯示時分
+function formatElapsedTime(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) return '';
+    if (seconds < 60) return '不到 1 分鐘';
+    const totalMinutes = Math.floor(seconds / 60);
+    if (totalMinutes < 60) return `${totalMinutes} 分 ${seconds % 60} 秒`;
+    return `${Math.floor(totalMinutes / 60)} 時 ${totalMinutes % 60} 分`;
+}
+
+// 觀戰列表：一局的顯示內容，只有公開資訊（雙方、回合、類型、進行時間、觀眾數）
+function formatActiveGameItem(game) {
+    if (!game || !game.roomId) return '';
+    const elapsed = formatElapsedTime(game.elapsedSeconds);
+    const elapsedText = elapsed ? `，已進行 ${elapsed}` : '';
+    const rounds = Number.isFinite(game.roundsCount) ? game.roundsCount : 0;
+    const spectators = Number.isFinite(game.spectatorCount) ? game.spectatorCount : 0;
+    return `<span class="game-info">${formatGameType(game.type)} | <b>${game.p1}</b> vs <b>${game.p2}</b> (第 ${rounds} 回合${elapsedText})</span>` +
+        `<span class="game-action">觀眾: ${spectators}人 <button class="spectate-btn" onclick="spectateGame('${game.roomId}')">觀戰</button></span>`;
+}
+
 function spectateGame(roomId) {
     if (socket) {
         socket.emit('spectateRoom', roomId);
@@ -1174,11 +1201,8 @@ function bindSocketEvents() {
         games.forEach(game => {
             const item = document.createElement('div');
             item.className = 'active-game-item';
-            item.innerHTML = `
-                <span class="game-info">🎮 房間 #${game.roomId.substring(0, 6)} | <b>${game.p1}</b> vs <b>${game.p2}</b> (第 ${game.roundsCount} 回合)</span>
-                <span class="game-action">觀眾: ${game.spectatorCount}人 <button class="spectate-btn" onclick="spectateGame('${game.roomId}')">觀戰 👁️</button></span>
-            `;
-            listEl.appendChild(item);
+            item.innerHTML = formatActiveGameItem(game);
+            if (item.innerHTML) listEl.appendChild(item);
         });
     });
 
