@@ -1435,6 +1435,7 @@ function bindSocketEvents() {
             item.onclick = () => showHistoryDetails(entry.gameId);
             listEl.appendChild(item);
         });
+        renderWeeklyGames();
     });
 
     socket.on('profileUpdate', (updatedProfile) => {
@@ -1996,6 +1997,43 @@ function renderDailyGameStatus(date) {
     let text = done ? '今日對局：已完成' : '今日對局：還沒打';
     if (streak >= 1) text += `，連續 ${streak} 天`;
     el.innerText = text;
+}
+
+// ---- 本週對局數（製作人循環 33）----
+// 歷史紀錄是全站最近 20 筆，只算我打的局。觀戰的局我不是對局方，
+// p1/p2 都不是我，自然不算。日期用玩家當地時間，本週從星期一算到星期日。
+// 名字判斷沿用歷史列表徽章同一套邏輯：登入看 username，訪客看 socket id 前 6 碼。
+function getWeeklyPlayerName() {
+    if (currentUser && currentUser.username) return currentUser.username;
+    if (socket && socket.id) return `訪客-${socket.id.substring(0, 6)}`;
+    return null;
+}
+
+function getWeekStart(date) {
+    const d = date || new Date();
+    const offset = (d.getDay() + 6) % 7; // 星期一是 0 天前，星期日是 6 天前
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() - offset, 0, 0, 0, 0);
+}
+
+function countWeeklyGames(history, myName, now) {
+    if (!Array.isArray(history) || !myName) return 0;
+    const start = getWeekStart(now);
+    const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
+    let count = 0;
+    for (const entry of history) {
+        if (!entry || (entry.p1 !== myName && entry.p2 !== myName)) continue;
+        if (!entry.date) continue;
+        const t = new Date(entry.date).getTime();
+        if (!Number.isFinite(t)) continue;
+        if (t >= start.getTime() && t < end.getTime()) count++;
+    }
+    return count;
+}
+
+function renderWeeklyGames(now) {
+    const el = document.getElementById('weekly-games');
+    if (!el) return;
+    el.innerText = `本週對局：${countWeeklyGames(localHistory, getWeeklyPlayerName(), now)} 局`;
 }
 
 function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2MmrChange = 0, battleReport = null) {
@@ -2592,3 +2630,4 @@ function submitShopPass() {
 // 進大廳就顯示 AI 練習戰績（localStorage 沒有資料時顯示 0）
 renderAiPracticeRecord();
 renderDailyGameStatus();
+renderWeeklyGames();

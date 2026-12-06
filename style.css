@@ -1115,6 +1115,12 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     margin: 0 0 12px 0;
     text-align: left;
 }
+.weekly-games {
+    font-size: 0.9rem;
+    color: #e2e8f0;
+    margin: 0 0 12px 0;
+    text-align: left;
+}
 
 
 /* 更新日誌 */
