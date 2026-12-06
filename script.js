@@ -1836,6 +1836,7 @@ function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2Mmr
                 <p>總回合數：${battleReport.rounds} 回合</p>
                 <p>藍方累計消耗 AP：${battleReport.apSpent.p1}</p>
                 <p>紅方累計消耗 AP：${battleReport.apSpent.p2}</p>
+                ${formatBattleReportRounds(battleReport)}
                 <button type="button" class="share-battle-report-btn" onclick="copyBattleReport(this)">複製戰報</button>
             </div>
         `;
@@ -1854,6 +1855,20 @@ function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2Mmr
         rematchBtn.style.display = canRematch ? 'block' : 'none';
     }
     modal.style.display = 'flex';
+}
+
+// 戰報每回合 AP 明細：只寫數字，不做勝負歸因、不比較、不寫評語。
+// 沒有明細或明細為空時回傳空字串，整塊不顯示；無效的回合直接跳過。
+// 用 details 元素，預設收合，點了才展開。
+function formatBattleReportRounds(report) {
+    if (!report || !Array.isArray(report.apSpentByRound) || report.apSpentByRound.length === 0) return '';
+    const rows = report.apSpentByRound
+        .filter(e => e && Number.isFinite(e.round) && Number.isFinite(e.p1) && Number.isFinite(e.p2))
+        .sort((a, b) => a.round - b.round)
+        .map(e => `<p>第 ${e.round} 回合：藍方 ${e.p1} AP、紅方 ${e.p2} AP</p>`)
+        .join('');
+    if (!rows) return '';
+    return `<details class="battle-report-rounds"><summary>每回合 AP 明細</summary>${rows}</details>`;
 }
 
 // ---- 全新兵種輔助函式 ----

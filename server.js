@@ -229,6 +229,11 @@ function saveGameHistory(roomId, room, winnerKey, endReason) {
         apSpent: room.apSpent ? { p1: room.apSpent.p1 || 0, p2: room.apSpent.p2 || 0 } : { p1: 0, p2: 0 },
         logs: room.battleLogs || []
     };
+    if (Array.isArray(room.apSpentByRound) && room.apSpentByRound.length > 0) {
+        historyEntry.apSpentByRound = room.apSpentByRound
+            .filter(e => e && Number.isFinite(e.round) && Number.isFinite(e.p1) && Number.isFinite(e.p2))
+            .map(e => ({ round: e.round, p1: e.p1, p2: e.p2 }));
+    }
     gameHistory.unshift(historyEntry);
     if (gameHistory.length > 20) {
         gameHistory = gameHistory.slice(0, 20);
@@ -700,7 +705,7 @@ async function endGame(roomId, logMsg, endReason, winnerKey) {
         }
     }
 
-    // 客觀戰報：只含可算出的事實（回合數、雙方累計消耗 AP），不做勝負歸因
+    // 客觀戰報：只含可算出的事實（回合數、雙方累計消耗 AP、每回合明細），不做勝負歸因
     const battleReport = {
         rounds: room.roundsCount || 0,
         apSpent: {
@@ -708,6 +713,13 @@ async function endGame(roomId, logMsg, endReason, winnerKey) {
             p2: room.apSpent ? room.apSpent.p2 || 0 : 0
         }
     };
+    // 每回合明細：有實際扣過 AP 的回合才帶，超時或投降結束的對局可能沒有
+    if (Array.isArray(room.apSpentByRound)) {
+        const validRounds = room.apSpentByRound
+            .filter(e => e && Number.isFinite(e.round) && Number.isFinite(e.p1) && Number.isFinite(e.p2))
+            .map(e => ({ round: e.round, p1: e.p1, p2: e.p2 }));
+        if (validRounds.length > 0) battleReport.apSpentByRound = validRounds;
+    }
     const result = {
         gameState: room.gameState,
         log: logMsg,
@@ -1903,6 +1915,9 @@ function resolveShopPhase(roomId) {
             // 客觀戰報累計：只在購買成功扣款處累加
             if (!room.apSpent) room.apSpent = { p1: 0, p2: 0 };
             room.apSpent[playerRole] += cost;
+            // 每回合明細：商店在第 15、30 回合結算後才開，購買算進剛打完的那回合
+            recordRoundApSpent(room, room.roundsCount || 0,
+                playerRole === 'p1' ? cost : 0, playerRole === 'p2' ? cost : 0);
             const pieceKey = choice.targetPiece;
             const oldPiece = state[pieceKey];
             const oldType = oldPiece ? oldPiece.type : '空';
@@ -1944,6 +1959,20 @@ function resolveShopPhase(roomId) {
     startRoomTimer(roomId);
 }
 
+// 客觀戰報每回合明細：把某回合雙方花掉的 AP 記進同一筆，
+// 行動扣費與商店購買都算進該回合；只在成功扣款處呼叫
+function recordRoundApSpent(room, round, p1Cost, p2Cost) {
+    if (!room || !Number.isFinite(round) || round < 1) return;
+    if (!Array.isArray(room.apSpentByRound)) room.apSpentByRound = [];
+    let entry = room.apSpentByRound.find(e => e.round === round);
+    if (!entry) {
+        entry = { round: round, p1: 0, p2: 0 };
+        room.apSpentByRound.push(entry);
+    }
+    entry.p1 += p1Cost || 0;
+    entry.p2 += p2Cost || 0;
+}
+
 function resolveGameLogic(room) {
     let state = room.gameState;
     let act1 = room.choices.p1;
@@ -1963,6 +1992,8 @@ function resolveGameLogic(room) {
     if (!room.apSpent) room.apSpent = { p1: 0, p2: 0 };
     room.apSpent.p1 += p1Cost;
     room.apSpent.p2 += p2Cost;
+    // 每回合明細：roundsCount 在呼叫前已加到本回合，直接用它當回合號
+    recordRoundApSpent(room, room.roundsCount || 0, p1Cost, p2Cost);
 
     if (act1 === 'PASS') {
         logs.push("藍方選擇空過並蓄力。");
