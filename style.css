@@ -423,6 +423,19 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     margin-top: 8px;
 }
 
+/* new player hint: first three rounds only */
+.new-player-hint {
+    font-size: 0.9rem;
+    color: #fde68a;
+    background: #1c1917;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid #57534e;
+    text-align: left;
+    line-height: 1.5;
+    margin-bottom: 8px;
+}
+
 /* piece selection and highlights */
 .clickable-piece {
     cursor: pointer;

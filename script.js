@@ -12,6 +12,7 @@ let gameState = null;
 let isGameOver = false;
 let selectedPiece = null; // 'king' | 'assault' | 'defense' | null
 let controlsLocked = false;
+let currentRound = 1; // 新手提示用：本機計的回合數，gameStart 新局歸 1，每結算一回合加 1
 let timerInterval = null;
 let localHistory = [];
 
@@ -875,6 +876,9 @@ function bindSocketEvents() {
     });
 
     socket.on('gameStart', (data) => {
+        // 斷線重回同一局也會收到 gameStart，回合數不重算；只有新局才歸 1
+        const isRejoin = currentRoomId === data.roomId && gameState;
+        if (!isRejoin) currentRound = 1;
         myRole = data.role;
         currentRoomId = data.roomId;
         gameState = data.state;
@@ -999,6 +1003,7 @@ function bindSocketEvents() {
                 document.querySelectorAll('.action-buttons button').forEach(btn => btn.disabled = false);
                 controlsLocked = false;
                 selectedPiece = null;
+                currentRound += 1;
             }
         }
         renderBoard();
@@ -1664,6 +1669,24 @@ function onPieceSelectChange() {
     }
 }
 
+// 新手開局提示：只出現在前三回合，一句話講完；觀戰者與對局結束不顯示
+function getNewPlayerHint() {
+    if (isGameOver || myRole === 'spectator') return '';
+    if (currentRound === 1 && !controlsLocked) {
+        return '先選一個行動，30 秒內要蓋牌，超時沒蓋牌可能直接判輸。';
+    }
+    if (currentRound === 1 && controlsLocked) {
+        return '你已經蓋牌了，等對方蓋牌，兩邊都蓋好才結算。';
+    }
+    if (currentRound === 2) {
+        return 'AP 每回合加 2，上限 10，花掉的 AP 下回合不會回來。';
+    }
+    if (currentRound === 3) {
+        return '國王被衝鋒撞到就輸，留意對方突擊兵的位置。';
+    }
+    return '';
+}
+
 function renderActionButtons() {
     const groupEl = document.getElementById('action-buttons-group');
     if (!groupEl) return;
@@ -1721,8 +1744,10 @@ function renderActionButtons() {
     
     checkPieceButton('piece1');
     checkPieceButton('piece2');
-    
-    groupEl.innerHTML = buttonsHtml + stealthTipHtml + tipHtml;
+
+    const hint = getNewPlayerHint();
+    const hintHtml = hint ? `<div class="new-player-hint">${hint}</div>` : '';
+    groupEl.innerHTML = hintHtml + buttonsHtml + stealthTipHtml + tipHtml;
 }
 
 function getPieceLabelName(pieceKey) {
