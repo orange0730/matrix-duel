@@ -1957,6 +1957,7 @@ function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2Mmr
                 <p>總回合數：${battleReport.rounds} 回合</p>
                 <p>藍方累計消耗 AP：${battleReport.apSpent.p1}</p>
                 <p>紅方累計消耗 AP：${battleReport.apSpent.p2}</p>
+                ${formatGameOverLineups(battleReport)}
                 ${durationText ? `<p>對局用時：${durationText}</p>` : ''}
                 ${formatBattleReportRounds(battleReport)}
                 <button type="button" class="share-battle-report-btn" onclick="copyBattleReport(this)">複製戰報</button>
@@ -2005,6 +2006,20 @@ function formatGameDuration(seconds) {
     if (hours > 0) return `${hours} 小時 ${minutes} 分 ${secs} 秒`;
     if (minutes > 0) return `${minutes} 分 ${secs} 秒`;
     return `${secs} 秒`;
+}
+
+// 結算陣容：只寫兵種名稱，不做勝負歸因、不比較、不寫評語。
+// 雙方陣容都要完整且合法才顯示，缺一邊或兵種不合法時回傳空字串，整塊不顯示。
+const GAMEOVER_LINEUP_TYPES = ['assault', 'defense', 'assassin', 'bastion', 'disrupter', 'specter'];
+function formatGameOverLineups(report) {
+    if (!report || !report.lineups) return '';
+    const sides = [report.lineups.p1, report.lineups.p2];
+    for (const side of sides) {
+        if (!Array.isArray(side) || side.length !== 2) return '';
+        for (const t of side) if (!GAMEOVER_LINEUP_TYPES.includes(t)) return '';
+    }
+    const names = sides.map(side => side.map(getChineseName).join('、'));
+    return `<p>藍方陣容：${names[0]}</p><p>紅方陣容：${names[1]}</p>`;
 }
 
 // ---- 全新兵種輔助函式 ----

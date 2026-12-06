@@ -729,6 +729,9 @@ async function endGame(roomId, logMsg, endReason, winnerKey) {
         battleReport.durationSeconds = durationSeconds;
         room.durationSeconds = durationSeconds;
     }
+    // 結算陣容：雙方兵種都完整合法才帶，缺資料時戰報不顯示陣容
+    const lineups = getRoomLineups(room.gameState);
+    if (lineups) battleReport.lineups = lineups;
     const result = {
         gameState: room.gameState,
         log: logMsg,
@@ -1973,6 +1976,21 @@ function resolveShopPhase(roomId) {
 function computeGameDurationSeconds(startedAt, nowMs) {
     if (!Number.isFinite(startedAt) || !Number.isFinite(nowMs)) return null;
     return Math.max(0, Math.floor((nowMs - startedAt) / 1000));
+}
+
+// 結算陣容：從結算時的 gameState 取雙方兵種；商店換過兵種時，顯示的是
+// 結算當下的陣容。雙方都要完整且合法才回傳，缺一邊或兵種不合法時回傳 null，
+// 戰報就不顯示陣容。
+const LINEUP_PIECE_TYPES = ['assault', 'defense', 'assassin', 'bastion', 'disrupter', 'specter'];
+function getRoomLineups(gameState) {
+    if (!gameState || !gameState.p1 || !gameState.p2) return null;
+    const sides = [];
+    for (const side of [gameState.p1, gameState.p2]) {
+        const types = [side.piece1 && side.piece1.type, side.piece2 && side.piece2.type];
+        if (types.some(t => !LINEUP_PIECE_TYPES.includes(t))) return null;
+        sides.push(types);
+    }
+    return { p1: sides[0], p2: sides[1] };
 }
 
 // 客觀戰報每回合明細：把某回合雙方花掉的 AP 記進同一筆，
