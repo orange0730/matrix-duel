@@ -38,6 +38,12 @@ function getGuestId() {
 }
 
 // ---- Socket 連線與監聽器重構 ----
+// 我的排名顯示文字；資料不完整時回傳 null，前端把那行藏起來
+function formatMyRank(data) {
+    if (!data || !Number.isFinite(data.rank) || !Number.isFinite(data.total) || !Number.isFinite(data.mmr)) return null;
+    return `我的排名：第 ${data.rank} 名，共 ${data.total} 名，Elo ${data.mmr}`;
+}
+
 function initSocket(initialToken = null) {
     if (socket) {
         socket.disconnect();
@@ -1182,6 +1188,20 @@ function bindSocketEvents() {
         shopTimerEndTime = data.endTime;
         startClientTimer(data.endTime, data.duration);
         startShopTimerDisplay();
+    });
+
+    // 我的排名：登入玩家才顯示，訪客或查不到資料時藏起來
+    socket.on('myRankUpdate', (data) => {
+        const el = document.getElementById('my-rank');
+        if (!el) return;
+        const text = formatMyRank(data);
+        if (text === null) {
+            el.style.display = 'none';
+            el.innerText = '';
+            return;
+        }
+        el.innerText = text;
+        el.style.display = 'block';
     });
 
     socket.on('leaderboardUpdate', (leaderboard) => {

@@ -54,6 +54,62 @@ async function getLeaderboard() {
     }
 }
 
+// 我的排名：名次 = Elo 嚴格高於我的玩家數 + 1；同分並列同一名。
+// 排行榜只取前 10 名，10 名外算不出名次和總人數，所以這裡另外查。
+function computeMyRank(myMmr, aboveCount, totalCount) {
+    if (!Number.isFinite(myMmr) || !Number.isFinite(aboveCount) || !Number.isFinite(totalCount)) return null;
+    return { rank: aboveCount + 1, total: totalCount, mmr: myMmr };
+}
+
+async function getMyRank(userId) {
+    if (!supabase || !userId) return null;
+    try {
+        const { data: profile, error } = await supabase
+            .from('profiles')
+            .select('mmr')
+            .eq('id', userId)
+            .maybeSingle();
+        if (error || !profile || !Number.isFinite(profile.mmr)) return null;
+
+        const above = await supabase
+            .from('profiles')
+            .select('id', { count: 'exact', head: true })
+            .gt('mmr', profile.mmr);
+        if (above.error) {
+            console.error("讀取我的排名失敗:", above.error);
+            return null;
+        }
+
+        const total = await supabase
+            .from('profiles')
+            .select('id', { count: 'exact', head: true });
+        if (total.error) {
+            console.error("讀取玩家總數失敗:", total.error);
+            return null;
+        }
+
+        return computeMyRank(profile.mmr, above.count || 0, total.count || 0);
+    } catch (err) {
+        console.error("讀取我的排名異常:", err);
+        return null;
+    }
+}
+
+// 只對登入玩家發自己的排名；訪客或查不到時發 null，前端就把那行藏起來
+function sendMyRank(socket) {
+    if (!socket) return;
+    if (!socket.user || socket.user.isGuest) {
+        socket.emit('myRankUpdate', null);
+        return;
+    }
+    getMyRank(socket.user.id)
+        .then(rank => socket.emit('myRankUpdate', rank))
+        .catch(err => {
+            console.error("傳送我的排名失敗:", err);
+            socket.emit('myRankUpdate', null);
+        });
+}
+
 const server = http.createServer(app);
 const io = new Server(server, {
     cors: { origin: "*", methods: ["GET", "POST"] }
@@ -636,6 +692,9 @@ async function endGame(roomId, logMsg, endReason, winnerKey) {
             getLeaderboard().then(leaderboard => {
                 io.emit('leaderboardUpdate', leaderboard);
             });
+            // 對局結束 Elo 可能變了，兩邊各自重算自己的排名
+            sendMyRank(s1);
+            sendMyRank(s2);
         }
     }
 
@@ -776,10 +835,12 @@ io.on('connection', (socket) => {
     getLeaderboard().then(leaderboard => {
         socket.emit('leaderboardUpdate', leaderboard);
     });
+    sendMyRank(socket);
 
     socket.on('requestLeaderboard', async () => {
         const leaderboard = await getLeaderboard();
         socket.emit('leaderboardUpdate', leaderboard);
+        sendMyRank(socket);
     });
 
     // ---- 00. 好友系統事件 ----
