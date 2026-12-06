@@ -81,6 +81,14 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
 .status-msg { color: #eab308; font-size: 0.85rem; margin-top: 10px; }
 .invite-link-text { word-break: break-all; }
 
+/* 共用頁面內確認彈窗（製作人循環 22） */
+.inline-confirm-text {
+    font-size: 0.95rem;
+    color: #e2e8f0;
+    line-height: 1.6;
+    margin: 0;
+}
+
 /* 排隊轉 AI 提示列（製作人循環 21） */
 .queue-ai-prompt {
     background: #1c1917;

@@ -75,6 +75,35 @@ function toggleRules(show) {
     }
 }
 
+// 共用頁面內確認彈窗（製作人循環 22）：投降、返回大廳、刪除好友
+// 都走這裡，不再用瀏覽器 confirm()。確認才執行傳進來的動作，
+// 取消什麼都不做；彈窗關閉後動作會清掉，不會留著被誤觸。
+let inlineConfirmAction = null;
+
+function showInlineConfirm(message, onConfirm) {
+    inlineConfirmAction = typeof onConfirm === 'function' ? onConfirm : null;
+    const textEl = document.getElementById('inline-confirm-text');
+    if (textEl) textEl.innerText = message;
+    const el = document.getElementById('inline-confirm-modal');
+    if (el) el.style.display = 'flex';
+}
+
+function hideInlineConfirm() {
+    const el = document.getElementById('inline-confirm-modal');
+    if (el) el.style.display = 'none';
+    inlineConfirmAction = null;
+}
+
+function confirmInlineConfirm() {
+    const action = inlineConfirmAction;
+    hideInlineConfirm();
+    if (action) action();
+}
+
+function cancelInlineConfirm() {
+    hideInlineConfirm();
+}
+
 function backToLobby() {
     // 離開大廳等待狀態：停止排隊等待計時與改打 AI 的再次詢問
     stopMatchmakingTimer();
@@ -82,15 +111,19 @@ function backToLobby() {
     // 如果正在觀戰，通知後端離開觀戰
     if (socket && myRole === 'spectator') {
         socket.emit('leaveSpectating', currentRoomId);
+        finishBackToLobby();
     } else if (socket && currentRoomId && !isGameOver) {
         // 如果正在進行遊戲，主動退回大廳即視同投降
-        if (confirm("您正在對局中，返回大廳將視同投降認輸。確定要離開嗎？")) {
+        showInlineConfirm("您正在對局中，返回大廳將視同投降認輸。確定要離開嗎？", () => {
             socket.emit('surrender', currentRoomId);
-        } else {
-            return;
-        }
+            finishBackToLobby();
+        });
+    } else {
+        finishBackToLobby();
     }
-    
+}
+
+function finishBackToLobby() {
     // 如果在配對中，通知後端離開排隊
     if (socket) {
         socket.emit('leaveMatchmaking');
@@ -229,9 +262,9 @@ function startTutorialGame() {
 // ---- 投降機制 ----
 function triggerSurrender() {
     if (isGameOver || !currentRoomId || !socket) return;
-    if (confirm("確定要宣佈投降（認輸）嗎？")) {
+    showInlineConfirm("確定要宣佈投降（認輸）嗎？", () => {
         socket.emit('surrender', currentRoomId);
-    }
+    });
 }
 
 // ---- 好友對戰與房間邏輯 ----
@@ -2153,11 +2186,11 @@ function respondFriendRequest(requestId, accept) {
 }
 
 function deleteFriend(friendId) {
-    if (confirm("確定要刪除好友嗎？")) {
+    showInlineConfirm("確定要刪除好友嗎？", () => {
         if (socket) {
             socket.emit('friendDelete', { friendId });
         }
-    }
+    });
 }
 
 function inviteFriendToGame(friendId) {

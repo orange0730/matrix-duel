@@ -539,6 +539,17 @@
         </div>
     </div>
 
+    <!-- 共用頁面內確認彈窗（製作人循環 22）：投降、返回大廳、刪除好友 -->
+    <div id="inline-confirm-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content" style="max-width: 380px;">
+            <p id="inline-confirm-text" class="inline-confirm-text"></p>
+            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <button onclick="confirmInlineConfirm()" class="primary-btn" style="flex: 1; margin-bottom: 0;">確定</button>
+                <button onclick="cancelInlineConfirm()" class="close-modal-btn" style="flex: 1; margin-top: 0;">取消</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 好友對局邀請彈窗 -->
     <div id="friend-invite-modal" class="modal-overlay" style="display: none;">
         <div class="modal-content invite-modal-content" style="max-width: 380px;">
