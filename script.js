@@ -44,6 +44,14 @@ function formatMyRank(data) {
     return `我的排名：第 ${data.rank} 名，共 ${data.total} 名，Elo ${data.mmr}`;
 }
 
+// 排行榜前三名那行加左側邊線顏色（製作人循環 26）：只回傳樣式類別，不改數字與文字。
+function leaderboardRowClass(rank) {
+    if (rank === 1) return ' leaderboard-top1';
+    if (rank === 2) return ' leaderboard-top2';
+    if (rank === 3) return ' leaderboard-top3';
+    return '';
+}
+
 function initSocket(initialToken = null) {
     if (socket) {
         socket.disconnect();
@@ -1351,7 +1359,7 @@ function bindSocketEvents() {
             }
             
             const item = document.createElement('div');
-            item.className = 'leaderboard-item';
+            item.className = 'leaderboard-item' + leaderboardRowClass(rank);
             
             const total = entry.wins + entry.losses;
             const rate = total > 0 ? Math.round((entry.wins / total) * 100) : 0;

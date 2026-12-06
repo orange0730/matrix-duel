@@ -366,6 +366,16 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     border-color: #3b82f6;
     background: #15152a;
 }
+/* 排行榜前三名左側边線顏色（製作人循環 26）：第 1 名金色、第 2 名銀色、第 3 名銅色 */
+.leaderboard-item.leaderboard-top1 {
+    border-left: 3px solid #fbbf24;
+}
+.leaderboard-item.leaderboard-top2 {
+    border-left: 3px solid #cbd5e1;
+}
+.leaderboard-item.leaderboard-top3 {
+    border-left: 3px solid #d97706;
+}
 .leaderboard-left {
     display: flex;
     align-items: center;
