@@ -88,10 +88,15 @@ function backToLobby() {
 }
 
 // ---- 動態看板匹配 ----
+// 排隊倒數（v1.06，提案 1 低風險切片）：只顯示，不改計時邏輯。
+// 18 秒到時由後端 queueTimeout 觸發詢問，拒絕後 startMatchmakingTimer
+// 會把 matchmakingWaitSeconds 歸零重算，倒數自然回到 18 秒。
 function updateMatchmakingStatus() {
     const statusEl = document.getElementById('lobby-status');
     if (!statusEl) return;
-    statusEl.innerText = `進入隊列，等待對手中...（已等待 ${matchmakingWaitSeconds} 秒，目前在線 ${onlineCount} 人）`;
+    // 伺服器回覆若有延遲，已等待秒數可能超過 18，夾在 0 秒不顯示負數。
+    const aiPromptInSeconds = Math.max(0, QUEUE_AI_WAIT_SECONDS - matchmakingWaitSeconds);
+    statusEl.innerText = `進入隊列，等待對手中...（已等待 ${matchmakingWaitSeconds} 秒，目前在線 ${onlineCount} 人，${aiPromptInSeconds} 秒後會問你要不要打 AI）`;
 }
 
 function stopMatchmakingTimer() {
