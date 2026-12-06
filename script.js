@@ -45,6 +45,18 @@ function formatMyRank(data) {
 }
 
 // 排行榜前三名那行加左側邊線顏色（製作人循環 26）：只回傳樣式類別，不改數字與文字。
+// 排行榜勝率文字（製作人循環 27）：勝場除以總場次，四捨五入到整數。
+// 總場次是 0 或 wins/losses 缺失時不顯示勝率，不顯示 0% 或 NaN。
+function formatLeaderboardStats(entry) {
+    const wins = entry && entry.wins;
+    const losses = entry && entry.losses;
+    if (!Number.isFinite(wins) || !Number.isFinite(losses) || wins < 0 || losses < 0) return '';
+    const total = wins + losses;
+    if (total <= 0) return `${wins}勝 / ${losses}敗`;
+    const rate = Math.round((wins / total) * 100);
+    return `${wins}勝 / ${losses}敗 (勝率 ${rate}%)`;
+}
+
 function leaderboardRowClass(rank) {
     if (rank === 1) return ' leaderboard-top1';
     if (rank === 2) return ' leaderboard-top2';
@@ -1361,9 +1373,8 @@ function bindSocketEvents() {
             const item = document.createElement('div');
             item.className = 'leaderboard-item' + leaderboardRowClass(rank);
             
-            const total = entry.wins + entry.losses;
-            const rate = total > 0 ? Math.round((entry.wins / total) * 100) : 0;
-            
+            const statsText = formatLeaderboardStats(entry);
+
             item.innerHTML = `
                 <div class="leaderboard-left">
                     <span class="leaderboard-rank ${rankClass}">${medal}</span>
@@ -1371,7 +1382,7 @@ function bindSocketEvents() {
                 </div>
                 <div class="leaderboard-right">
                     <span class="leaderboard-mmr">${entry.mmr} Elo</span>
-                    <span class="leaderboard-stats">${entry.wins}勝 / ${entry.losses}敗 (${rate}%)</span>
+                    <span class="leaderboard-stats">${statsText}</span>
                 </div>
             `;
             listEl.appendChild(item);

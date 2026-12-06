@@ -50,12 +50,17 @@ class FakeEl {
     constructor() { this.className = ''; this.innerHTML = ''; this.children = []; }
     appendChild(c) { this.children.push(c); }
 }
+// 渲染迴圈也用到 formatLeaderboardStats（循環 27），一起傳進假 DOM
+const statsFnStart = script.indexOf('function formatLeaderboardStats');
+const statsFnEnd = script.indexOf('function leaderboardRowClass', statsFnStart);
+eval(script.slice(statsFnStart, statsFnEnd));
+
 function renderWithFakeDom(leaderboard) {
     const listEl = new FakeEl();
     const document = { createElement: () => new FakeEl() };
     const snippet = extractForEach(script);
-    const run = new Function('leaderboard', 'listEl', 'document', 'leaderboardRowClass', snippet + '; return listEl;');
-    return run(leaderboard, listEl, document, leaderboardRowClass);
+    const run = new Function('leaderboard', 'listEl', 'document', 'leaderboardRowClass', 'formatLeaderboardStats', snippet + '; return listEl;');
+    return run(leaderboard, listEl, document, leaderboardRowClass, formatLeaderboardStats);
 }
 
 const three = [
@@ -68,7 +73,7 @@ check('3 人排行榜：3 行都畫出來', rendered3.children.length === 3);
 check('3 人排行榜：第 1 名那行是金色類別', rendered3.children[0].className === 'leaderboard-item leaderboard-top1');
 check('3 人排行榜：第 2 名那行是銀色類別', rendered3.children[1].className === 'leaderboard-item leaderboard-top2');
 check('3 人排行榜：第 3 名那行是銅色類別', rendered3.children[2].className === 'leaderboard-item leaderboard-top3');
-check('3 人排行榜：第 1 名排名數字與 Elo 不變', rendered3.children[0].innerHTML.includes('1500 Elo') && rendered3.children[0].innerHTML.includes('8勝 / 2敗 (80%)'));
+check('3 人排行榜：第 1 名排名數字與 Elo 不變', rendered3.children[0].innerHTML.includes('1500 Elo') && rendered3.children[0].innerHTML.includes('8勝 / 2敗 (勝率 80%)'));
 check('3 人排行榜：沒有新增 emoji', !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(rendered3.children.map(c => c.className).join('')));
 
 const ten = Array.from({ length: 10 }, (_, i) => ({ username: '玩家' + (i + 1), mmr: 1500 - i * 10, wins: 1, losses: 1 }));
