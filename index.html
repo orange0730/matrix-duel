@@ -292,13 +292,25 @@
         <div class="modal-content rules-modal-content">
             <h2>📜 陣列對決 (Matrix Duel) 規則說明</h2>
             <div class="modal-body">
-                <div class="rules-section">
+                <nav id="rules-toc" class="rules-toc">
+                    <p class="rules-toc-title">📑 快速跳轉</p>
+                    <p class="rules-toc-hint">新手建議：先看 1 遊戲核心與 5 勝利條件，30 秒就知道怎麼贏；兵種細節開局時再查。</p>
+                    <ol>
+                        <li><a href="#rules-core">遊戲核心</a></li>
+                        <li><a href="#rules-pieces">兵種能力（6 種選 2）</a></li>
+                        <li><a href="#rules-ap">行動點數 (AP) 機制</a></li>
+                        <li><a href="#rules-priority">回合結算與優先權</a></li>
+                        <li><a href="#rules-win">勝利條件</a></li>
+                    </ol>
+                </nav>
+                <div class="rules-section" id="rules-core">
                     <h3>⚔️ 遊戲核心</h3>
                     <p>這是一款<strong>同步盲投、心理博弈</strong>的戰棋遊戲。你與對手各控制一個 <strong>3x3 的方陣</strong> 在 9x9 的棋盤上對決，首要目標是<strong>刺殺敵方國王</strong>！</p>
+                    <a class="rules-back-link" href="#rules-toc">↑ 回目錄</a>
                 </div>
                 
-                <div class="rules-section">
-                    <h3>🛡️ 兵種能力 (5種選2種，不可重複)</h3>
+                <div class="rules-section" id="rules-pieces">
+                    <h3>🛡️ 兵種能力 (6種選2種，不可重複)</h3>
                     <ul style="list-style: none; padding-left: 0;">
                         <li style="display: flex; align-items: flex-start; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 15px;">
                             <div style="width: 45px; height: 45px; min-width: 45px; margin-right: 15px; background: rgba(59, 130, 246, 0.1); border-radius: 8px; padding: 2px; border: 1px solid rgba(59, 130, 246, 0.2);">
@@ -443,9 +455,10 @@
                             </div>
                         </li>
                     </ul>
+                    <a class="rules-back-link" href="#rules-toc">↑ 回目錄</a>
                 </div>
 
-                <div class="rules-section">
+                <div class="rules-section" id="rules-ap">
                     <h3>⚡ 行動點數 (AP) 機制</h3>
                     <p>每回合行動需要消耗相應的行動點數 (AP)：</p>
                     <ul>
@@ -461,9 +474,10 @@
                             <br>• 時空干擾者時空放逐 (DISRUPT) 消耗 2 AP。
                         </li>
                     </ul>
+                    <a class="rules-back-link" href="#rules-toc">↑ 回目錄</a>
                 </div>
 
-                <div class="rules-section">
+                <div class="rules-section" id="rules-priority">
                     <h3>⏱️ 回合結算與優先權</h3>
                     <p>每回合雙方有 30 秒思考並<strong>同時提交指令</strong>，結算時依以下順序執行：</p>
                     <ol>
@@ -472,13 +486,15 @@
                         <li><strong>❷ 衝鋒/干擾 (優先權中)</strong>：點擊「衝鋒」或「干擾」按鈕。突擊兵衝鋒若命中敵王即可獲勝；時空干擾者命中則傳送敵方棋子。防禦兵與鋼鐵堡壘能完美阻擋此線路上的所有效果。</li>
                         <li><strong>❸ 大移動 (優先權最低)</strong>：點擊自己的「國王」，帶領整個方陣整體朝八個方位移動一格。若鋼鐵堡壘的任一格移出棋盤邊界或發生碰撞，移動會被阻擋。</li>
                     </ol>
+                    <a class="rules-back-link" href="#rules-toc">↑ 回目錄</a>
                 </div>
 
-                <div class="rules-section">
+                <div class="rules-section" id="rules-win">
                     <h3>🏆 勝利條件</h3>
                     <p>符合以下任一條件即獲勝：<br>
                     1. 突擊兵成功刺殺敵方國王或影曜刺客成功近身刺殺。<br>
                     2. 敵方超時未行動 (30秒) 或主動投降。</p>
+                    <a class="rules-back-link" href="#rules-toc">↑ 回目錄</a>
                 </div>
             </div>
             <button onclick="toggleRules(false)" class="close-modal-btn">我瞭解了</button>

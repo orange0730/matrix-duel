@@ -47,6 +47,11 @@ function initSocket(initialToken = null) {
 // ---- 導覽與說明控制 ----
 function toggleRules(show) {
     document.getElementById('rules-modal').style.display = show ? 'flex' : 'none';
+    // 每次打開規則都從目錄開始，不沿用上次捲到的位置
+    if (show) {
+        const body = document.querySelector('#rules-modal .modal-body');
+        if (body) body.scrollTop = 0;
+    }
 }
 
 function backToLobby() {
