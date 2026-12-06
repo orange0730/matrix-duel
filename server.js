@@ -333,6 +333,12 @@ function handleRoomTimeout(roomId) {
     const room = rooms[roomId];
     if (!room) return;
 
+    // 安全網：回合計時器若在商店階段觸發，改走商店逾時（跳過購買），不判超時輸贏
+    if (room.gameState && room.gameState.isShopPhase) {
+        handleShopTimeout(roomId);
+        return;
+    }
+
     const p1Submitted = !!room.choices.p1;
     const p2Submitted = !!room.choices.p2;
 
@@ -361,6 +367,41 @@ function handleRoomTimeout(roomId) {
     room.battleLogs.push(`第 ${room.roundsCount} 回合：\n${logMsg}`);
 
     endGame(roomId, logMsg, endReason, winnerKey);
+}
+
+// 商店階段計時：30 秒，時間到還沒選的一方視為 PASS
+const SHOP_TIMEOUT_MS = 30000;
+
+function clearShopTimer(room) {
+    if (room && room.shopTimerId) {
+        clearTimeout(room.shopTimerId);
+        room.shopTimerId = null;
+    }
+}
+
+function startShopTimer(roomId) {
+    const room = rooms[roomId];
+    if (!room) return;
+    clearShopTimer(room);
+    const endTime = Date.now() + SHOP_TIMEOUT_MS;
+    room.shopEndTime = endTime;
+    io.to(roomId).emit('shopTimerSync', {
+        endTime: endTime,
+        duration: SHOP_TIMEOUT_MS
+    });
+    room.shopTimerId = setTimeout(() => {
+        handleShopTimeout(roomId);
+    }, SHOP_TIMEOUT_MS);
+}
+
+function handleShopTimeout(roomId) {
+    const room = rooms[roomId];
+    if (!room) return;
+    room.shopTimerId = null;
+    if (!room.gameState || !room.gameState.isShopPhase) return;
+    if (!room.shopChoices.p1) room.shopChoices.p1 = { buyType: 'PASS' };
+    if (!room.shopChoices.p2) room.shopChoices.p2 = { buyType: 'PASS' };
+    resolveShopPhase(roomId);
 }
 
 // 啟動計時器
@@ -394,6 +435,7 @@ async function endGame(roomId, logMsg, endReason, winnerKey) {
         clearTimeout(room.timerId);
         room.timerId = null;
     }
+    clearShopTimer(room);
 
     // 只有隨機匹配（matchmaking）模式會結算 MMR 積分與勝敗
     const isMatchmaking = roomId.startsWith('match_');
@@ -1338,6 +1380,9 @@ io.on('connection', (socket) => {
                     });
                     room.choices.p1 = null;
                     room.choices.p2 = null;
+                    if (room.gameState.isShopPhase) {
+                        startShopTimer(roomId);
+                    }
                 }
             } catch (err) {
                 console.error("電腦 AI 對戰回合處理錯誤:", err);
@@ -1382,7 +1427,11 @@ io.on('connection', (socket) => {
                     });
                     room.choices.p1 = null;
                     room.choices.p2 = null;
-                    startRoomTimer(roomId);
+                    if (room.gameState.isShopPhase) {
+                        startShopTimer(roomId);
+                    } else {
+                        startRoomTimer(roomId);
+                    }
                 }
             } catch (err) {
                 console.error("對戰回合處理錯誤:", err);
@@ -1623,6 +1672,9 @@ function startGame(p1Id, p2Id) {
 function resolveShopPhase(roomId) {
     const room = rooms[roomId];
     if (!room) return;
+
+    // 提早結算（雙方都選了）時清除商店計時器，避免結算後又觸發一次
+    clearShopTimer(room);
 
     let logs = [];
     const prices = {

@@ -1014,6 +1014,13 @@ function bindSocketEvents() {
         startClientTimer(data.endTime, data.duration);
     });
 
+    // 商店階段 30 秒計時：同步顯示頂部計時條與商店視窗內的剩餘秒數
+    socket.on('shopTimerSync', (data) => {
+        shopTimerEndTime = data.endTime;
+        startClientTimer(data.endTime, data.duration);
+        startShopTimerDisplay();
+    });
+
     socket.on('leaderboardUpdate', (leaderboard) => {
         const listEl = document.getElementById('leaderboard-list');
         listEl.innerHTML = '';
@@ -1769,6 +1776,28 @@ function respondFriendInvite(accept) {
 }
 
 let selectedShopBuyType = null;
+let shopTimerEndTime = 0;
+let shopTimerInterval = null;
+
+function startShopTimerDisplay() {
+    stopShopTimerDisplay();
+    const textEl = document.getElementById('shop-timer-text');
+    if (!textEl || !shopTimerEndTime) return;
+    const update = () => {
+        const left = Math.max(0, Math.ceil((shopTimerEndTime - Date.now()) / 1000));
+        textEl.innerText = `剩餘時間：${left} 秒`;
+        if (left <= 0) stopShopTimerDisplay();
+    };
+    update();
+    shopTimerInterval = setInterval(update, 500);
+}
+
+function stopShopTimerDisplay() {
+    if (shopTimerInterval) {
+        clearInterval(shopTimerInterval);
+        shopTimerInterval = null;
+    }
+}
 
 function checkAndOpenShop() {
     if (gameState && gameState.isShopPhase) {
@@ -1780,6 +1809,7 @@ function checkAndOpenShop() {
         
         const modal = document.getElementById('shop-modal');
         modal.style.display = 'flex';
+        if (shopTimerEndTime > Date.now()) startShopTimerDisplay();
         
         const myState = myRole === 'p2' ? gameState.p2 : gameState.p1;
         const myAp = myState ? myState.ap || 0 : 0;
@@ -1846,6 +1876,7 @@ function checkAndOpenShop() {
     } else {
         document.getElementById('shop-modal').style.display = 'none';
         selectedShopBuyType = null;
+        stopShopTimerDisplay();
     }
 }
 
@@ -1870,6 +1901,7 @@ function submitShopBuy() {
     });
     
     document.getElementById('shop-modal').style.display = 'none';
+    stopShopTimerDisplay();
     document.getElementById('action-status').innerText = '⚡ 已提交購買，等候對方選擇...';
     document.getElementById('action-status').style.color = '#fbbf24';
 }
@@ -1883,6 +1915,7 @@ function submitShopPass() {
     });
     
     document.getElementById('shop-modal').style.display = 'none';
+    stopShopTimerDisplay();
     document.getElementById('action-status').innerText = '⚡ 已跳過購買，等候對方選擇...';
     document.getElementById('action-status').style.color = '#fbbf24';
 }
