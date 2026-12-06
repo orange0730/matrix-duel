@@ -27,7 +27,7 @@ check('index.html 程式碼裡沒有 confirm(（註解不算）', !htmlCodeOnly.
 
 // 2. 三處都改走共用彈窗，文字沿用原本的確認訊息
 check('共用彈窗只有一個 showInlineConfirm 定義', (codeOnly.match(/function showInlineConfirm\(/g) || []).length === 1);
-check('showInlineConfirm 呼叫共三處', (codeOnly.match(/showInlineConfirm\(/g) || []).length === 4); // 1 定義 + 3 呼叫
+check('showInlineConfirm 呼叫共四處（投降、返回大廳、刪除好友、清除戰績）', (codeOnly.match(/showInlineConfirm\(/g) || []).length === 5); // 1 定義 + 4 呼叫
 check('返回大廳沿用投降確認文字', codeOnly.includes('showInlineConfirm("您正在對局中，返回大廳將視同投降認輸。確定要離開嗎？"'));
 check('投降沿用確認文字', codeOnly.includes('showInlineConfirm("確定要宣佈投降（認輸）嗎？"'));
 check('刪除好友沿用確認文字', codeOnly.includes('showInlineConfirm("確定要刪除好友嗎？"'));

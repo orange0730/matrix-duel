@@ -105,8 +105,9 @@
             </div>
             <button onclick="startAIGame()" class="ai-btn" id="start-ai-btn" style="background: linear-gradient(135deg, #4f46e5, #06b6d4); width: 100%; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(6, 182, 212, 0.2);">與電腦 AI 對戰 (單人練習)</button>
             <button onclick="toggleTutorial(true)" class="secondary-btn" id="tutorial-btn" style="width: 100%; margin-bottom: 12px;">新手教學</button>
-            <p id="ai-practice-record" class="ai-practice-record">電腦對戰（簡單）：勝 0、敗 0、平手 0</p>
+            <p id="ai-practice-record" class="ai-practice-record">電腦對戰（簡單）：勝 0、敗 0、平手 0，共 0 局</p>
             <p class="ai-practice-note">只存在這台瀏覽器，清除瀏覽器資料就會歸零。</p>
+            <button onclick="askClearAiPracticeRecords()" class="ai-practice-clear-btn" id="clear-ai-practice-btn">清除戰績</button>
             <p id="daily-game-status" class="daily-game-status">今日對局：還沒打</p>
 
             <div class="queue-board">

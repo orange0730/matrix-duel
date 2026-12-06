@@ -1092,8 +1092,22 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
 .ai-practice-note {
     font-size: 0.8rem;
     color: #94a3b8;
-    margin: 0 0 12px 0;
+    margin: 0 0 6px 0;
     text-align: left;
+}
+.ai-practice-clear-btn {
+    font-size: 0.8rem;
+    color: #94a3b8;
+    background: transparent;
+    border: 1px solid #475569;
+    border-radius: 6px;
+    padding: 3px 10px;
+    margin: 0 0 12px 0;
+    cursor: pointer;
+}
+.ai-practice-clear-btn:hover {
+    color: #e2e8f0;
+    border-color: #94a3b8;
 }
 .daily-game-status {
     font-size: 0.9rem;

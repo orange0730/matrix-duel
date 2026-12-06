@@ -1882,7 +1882,26 @@ function renderAiPracticeRecord() {
     if (!el) return;
     const d = getDisplayAiDifficulty();
     const r = getAiPracticeRecord(d);
-    el.innerText = `電腦對戰（${AI_PRACTICE_DIFFICULTY_NAMES[d]}）：勝 ${r.wins}、敗 ${r.losses}、平手 ${r.draws}`;
+    const total = r.wins + r.losses + r.draws;
+    el.innerText = `電腦對戰（${AI_PRACTICE_DIFFICULTY_NAMES[d]}）：勝 ${r.wins}、敗 ${r.losses}、平手 ${r.draws}，共 ${total} 局`;
+}
+
+// 清除 AI 練習戰績（製作人循環 32）：三個難度的戰績一起清成 0。
+// 只寫 localStorage，不動後端。寫入失敗時回傳 false，大廳不重畫。
+function clearAiPracticeRecords() {
+    const empty = { easy: emptyAiPracticeBucket(), normal: emptyAiPracticeBucket(), hard: emptyAiPracticeBucket() };
+    try {
+        localStorage.setItem(AI_PRACTICE_RECORD_KEY, JSON.stringify(empty));
+    } catch (e) {
+        return false;
+    }
+    renderAiPracticeRecord();
+    return true;
+}
+
+// 按下「清除戰績」：先用共用確認彈窗問一次，確認才清，取消什麼都不做。
+function askClearAiPracticeRecords() {
+    showInlineConfirm('確定要清除全部電腦對戰戰績嗎？清除後無法復原。', clearAiPracticeRecords);
 }
 
 // 每日一局：只用這台瀏覽器的 localStorage 記今天有沒有打完一局。

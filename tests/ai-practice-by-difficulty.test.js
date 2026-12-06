@@ -95,15 +95,15 @@ currentAiDifficulty = 'normal';
 els['ai-difficulty-select'].value = 'easy';
 renderAiPracticeRecord();
 check('選單切簡單顯示簡單的戰績',
-    els['ai-practice-record'].innerText === '電腦對戰（簡單）：勝 1、敗 1、平手 0');
+    els['ai-practice-record'].innerText === '電腦對戰（簡單）：勝 1、敗 1、平手 0，共 2 局');
 els['ai-difficulty-select'].value = 'hard';
 renderAiPracticeRecord();
 check('選單切困難顯示困難的戰績',
-    els['ai-practice-record'].innerText === '電腦對戰（困難）：勝 1、敗 0、平手 1');
+    els['ai-practice-record'].innerText === '電腦對戰（困難）：勝 1、敗 0、平手 1，共 2 局');
 els['ai-difficulty-select'].value = 'normal';
 renderAiPracticeRecord();
 check('選單切普通顯示普通的戰績',
-    els['ai-practice-record'].innerText === '電腦對戰（普通）：勝 1、敗 0、平手 0');
+    els['ai-practice-record'].innerText === '電腦對戰（普通）：勝 1、敗 0、平手 0，共 1 局');
 
 // 5. 舊格式第一次讀到時算進普通
 store = { 'matrix-duel-ai-practice-record': '{"wins":4,"losses":2,"draws":1}' };
@@ -114,7 +114,7 @@ check('舊格式的簡單與困難是 0',
 els['ai-difficulty-select'].value = 'normal';
 renderAiPracticeRecord();
 check('舊格式在大廳顯示為普通的戰績',
-    els['ai-practice-record'].innerText === '電腦對戰（普通）：勝 4、敗 2、平手 1');
+    els['ai-practice-record'].innerText === '電腦對戰（普通）：勝 4、敗 2、平手 1，共 7 局');
 
 // 6. 舊格式搬完後，新寫入用新格式
 currentAiDifficulty = 'normal';
@@ -138,7 +138,7 @@ check('資料是壞 JSON 時三個難度都回 0、0、0',
 els['ai-difficulty-select'].value = 'easy';
 renderAiPracticeRecord();
 check('資料損壞時大廳仍顯示簡單 0、0、0',
-    els['ai-practice-record'].innerText === '電腦對戰（簡單）：勝 0、敗 0、平手 0');
+    els['ai-practice-record'].innerText === '電腦對戰（簡單）：勝 0、敗 0、平手 0，共 0 局');
 check('資料損壞後再贏一場能正常記', recordAiPracticeResult('victory', 'easy') === true &&
     getAiPracticeRecord('easy').wins === 1);
 
