@@ -996,6 +996,8 @@ io.on('connection', (socket) => {
 
         const pieces = validatePieces(payload && payload.pieces);
         const aiPieces = getRandomAIPieces();
+        // 電腦難度只接受 easy / normal，其餘一律視為 normal，避免前端亂傳數值
+        const aiDifficulty = payload && payload.difficulty === 'easy' ? 'easy' : 'normal';
 
         const roomId = `ai_${Date.now()}`;
         socket.join(roomId);
@@ -1003,6 +1005,7 @@ io.on('connection', (socket) => {
         rooms[roomId] = {
             p1: socket.id, 
             p2: 'ai_robot', 
+            aiDifficulty,
             p1Name: socket.user?.username || `訪客-${socket.id.substring(0, 6)}`,
             p2Name: '電腦 AI (單人練習)',
             choices: { p1: null, p2: null },
@@ -2465,6 +2468,16 @@ function generateAIAction(room) {
     const p1 = room.gameState.p1;
     const p2 = room.gameState.p2;
     const ap = p2.ap || 0;
+
+    // 簡單模式：35% 機率直接走軟行動（隨機國王大移動，AP 不夠就空過），
+    // 跳過後面的斬首檢查，讓新手第一局有喘息空間；普通模式維持現有行為
+    if (room.aiDifficulty === 'easy' && Math.random() < 0.35) {
+        if (ap >= 2) {
+            const moves = ['MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_DOWN', 'MOVE_DOWN_LEFT', 'MOVE_DOWN_RIGHT'];
+            return moves[Math.floor(Math.random() * moves.length)];
+        }
+        return 'PASS';
+    }
 
     // 尋找某個玩家具備特定類型的棋子 key ('piece1' 或 'piece2')
     const findPieceKeyByType = (playerState, type) => {
