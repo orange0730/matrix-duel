@@ -922,7 +922,7 @@ function bindSocketEvents() {
             document.getElementById('action-status').style.color = '#ef4444';
             document.getElementById('action-buttons-group').style.display = 'none';
             // 彈出結算畫面
-            showGameOverModal(result.winnerKey, result.endReason, result.log, result.p1MmrChange, result.p2MmrChange);
+            showGameOverModal(result.winnerKey, result.endReason, result.log, result.p1MmrChange, result.p2MmrChange, result.battleReport);
         } else {
             if (myRole === 'spectator') {
                 document.getElementById('action-status').innerText = '👀 觀戰中，等候玩家出牌...';
@@ -1390,7 +1390,7 @@ function closeGameOverModal() {
     backToLobby();
 }
 
-function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2MmrChange = 0) {
+function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2MmrChange = 0, battleReport = null) {
     const modal = document.getElementById('game-over-modal');
     const titleEl = document.getElementById('game-over-title');
     const bodyEl = document.getElementById('game-over-body');
@@ -1466,6 +1466,21 @@ function showGameOverModal(winnerKey, endReason, lastLog, p1MmrChange = 0, p2Mmr
         `;
     }
     
+    // 客觀戰報：只顯示可算出的事實（回合數、雙方累計消耗 AP），
+    // 不做勝負歸因、不比較、不顯示差值或百分比；欄位缺失時整塊不顯示
+    if (battleReport && Number.isFinite(battleReport.rounds) &&
+        battleReport.apSpent && Number.isFinite(battleReport.apSpent.p1) &&
+        Number.isFinite(battleReport.apSpent.p2)) {
+        statsHtml += `
+            <div class="game-over-stats-box battle-report-box">
+                <p>📊 <b>客觀戰報（僅統計）：</b></p>
+                <p>總回合數：${battleReport.rounds} 回合</p>
+                <p>藍方累計消耗 AP：${battleReport.apSpent.p1}</p>
+                <p>紅方累計消耗 AP：${battleReport.apSpent.p2}</p>
+            </div>
+        `;
+    }
+
     bodyEl.innerHTML = statsHtml;
     // 再戰一場：只給匹配局與 AI 局的玩家（觀戰者與私房不顯示；
     // 私房再戰若走匹配配對會變成計分局，所以不直接沿用）

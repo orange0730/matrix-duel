@@ -773,6 +773,11 @@ button:disabled { background: #2d2d3d !important; color: #64748b; cursor: not-al
     font-style: italic;
 }
 
+/* 客觀戰報：中性灰階，不標色、不比較，只列事實 */
+.battle-report-box {
+    margin-top: 0;
+}
+
 .mmr-change-up {
     color: #10b981;
     font-weight: bold;

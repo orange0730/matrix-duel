@@ -168,6 +168,7 @@ function saveGameHistory(roomId, room, winnerKey, endReason) {
         winner: winnerKey,
         endReason: endReason,
         roundsCount: room.roundsCount || 0,
+        apSpent: room.apSpent ? { p1: room.apSpent.p1 || 0, p2: room.apSpent.p2 || 0 } : { p1: 0, p2: 0 },
         logs: room.battleLogs || []
     };
     gameHistory.unshift(historyEntry);
@@ -480,6 +481,14 @@ async function endGame(roomId, logMsg, endReason, winnerKey) {
         }
     }
 
+    // 客觀戰報：只含可算出的事實（回合數、雙方累計消耗 AP），不做勝負歸因
+    const battleReport = {
+        rounds: room.roundsCount || 0,
+        apSpent: {
+            p1: room.apSpent ? room.apSpent.p1 || 0 : 0,
+            p2: room.apSpent ? room.apSpent.p2 || 0 : 0
+        }
+    };
     const result = {
         gameState: room.gameState,
         log: logMsg,
@@ -487,7 +496,8 @@ async function endGame(roomId, logMsg, endReason, winnerKey) {
         winnerKey: winnerKey,
         endReason: endReason,
         p1MmrChange,
-        p2MmrChange
+        p2MmrChange,
+        battleReport
     };
     io.to(roomId).emit('roundResolved', result);
 
@@ -1632,6 +1642,9 @@ function resolveShopPhase(roomId) {
         const cost = prices[choice.buyType];
         if (state.ap >= cost) {
             state.ap -= cost;
+            // 客觀戰報累計：只在購買成功扣款處累加
+            if (!room.apSpent) room.apSpent = { p1: 0, p2: 0 };
+            room.apSpent[playerRole] += cost;
             const pieceKey = choice.targetPiece;
             const oldPiece = state[pieceKey];
             const oldType = oldPiece ? oldPiece.type : '空';
@@ -1687,6 +1700,11 @@ function resolveGameLogic(room) {
     const p2Cost = getActionCost(act2, state.p2);
     state.p1.ap = Math.max(0, (state.p1.ap || 0) - p1Cost);
     state.p2.ap = Math.max(0, (state.p2.ap || 0) - p2Cost);
+
+    // 客觀戰報累計：只在成功扣款處累加，永不扣減或覆寫
+    if (!room.apSpent) room.apSpent = { p1: 0, p2: 0 };
+    room.apSpent.p1 += p1Cost;
+    room.apSpent.p2 += p2Cost;
 
     if (act1 === 'PASS') {
         logs.push("藍方選擇空過並蓄力。");
