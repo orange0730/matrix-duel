@@ -222,8 +222,11 @@ check('任務顯示不用符號徽章',
     !/[▣◎⊙✓✕★☆]/.test(questBlock));
 check('任務顯示沒有 emoji',
     !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(questBlock));
-check('沒有宣稱獎勵（註解不算，只檢查程式裡的顯示文字）',
-    !/獎勵|獎品|領取/.test(questBlock.replace(/\/\/.*$/gm, '')));
+check('任務獎勵數額寫在程式裡（循環 41：打一局 10、贏一局 20、打電腦 5）',
+    questBlock.includes('played: 10') &&
+    questBlock.includes('won: 20') &&
+    questBlock.includes('vsAI: 5') &&
+    questBlock.includes('領取 ${QUEST_REWARDS[field]} 金幣'));
 
 console.log(`\n${pass} 通過，${fail} 失敗`);
 process.exit(fail ? 1 : 0);

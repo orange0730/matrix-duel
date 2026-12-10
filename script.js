@@ -2026,16 +2026,19 @@ function renderDailyGameStatus(date) {
     el.innerText = text;
 }
 
-// ---- 每日任務（製作人循環 36，設計由 Qwen 出）----
+// ---- 每日任務（製作人循環 36，設計由 Qwen 出；獎勵領取是循環 41）----
 // 每天三個小目標：打一局、贏一局、打一局電腦 AI。只用這台瀏覽器的
-// localStorage 記，不動後端。沒有獎勵，只寫完成狀態。
-// 新 key 存 {date, played, won, vsAI}；舊兩個 key（每日一局、連續天數）
-// 保留不動，連續天數仍由原邏輯更新。
+// localStorage 記，不動後端。完成後在大廳按按鈕領金幣（打一局 10、
+// 贏一局 20、打一局電腦 5），每天最多從任務拿 35 金幣；不自動發放。
+// 新 key 存 {date, played, won, vsAI, claimed: {played, won, vsAI}}；
+// 舊兩個 key（每日一局、連續天數）保留不動，連續天數仍由原邏輯更新。
 const DAILY_QUESTS_KEY = 'matrix-duel-daily-quests';
 const DAILY_QUEST_KINDS = ['play', 'win', 'ai'];
+// 每日任務獎勵（金幣）。key 用任務欄位名：played / won / vsAI。
+const QUEST_REWARDS = { played: 10, won: 20, vsAI: 5 };
 
 function emptyDailyQuests(date) {
-    return { date: getDailyGameDateString(date), played: false, won: false, vsAI: false };
+    return { date: getDailyGameDateString(date), played: false, won: false, vsAI: false, claimed: { played: false, won: false, vsAI: false } };
 }
 
 function parseDailyQuestsValue(raw) {
@@ -2046,7 +2049,13 @@ function parseDailyQuestsValue(raw) {
             typeof v.played === 'boolean' &&
             typeof v.won === 'boolean' &&
             typeof v.vsAI === 'boolean') {
-            return { date: v.date, played: v.played, won: v.won, vsAI: v.vsAI };
+            // claimed 是循環 41 加的欄位；舊存檔沒有時預設全部未領取，
+            // 當天已完成的任務可以補領一次。型別不對的欄位也當未領取。
+            const c = v.claimed && typeof v.claimed === 'object' ? v.claimed : {};
+            return {
+                date: v.date, played: v.played, won: v.won, vsAI: v.vsAI,
+                claimed: { played: c.played === true, won: c.won === true, vsAI: c.vsAI === true },
+            };
         }
     } catch (e) {}
     return null;
@@ -2118,8 +2127,9 @@ function isDailyQuestDone(kind, date) {
     return false;
 }
 
-// 大廳顯示三行文字，每行寫目標與完成了沒。localStorage 讀不到時
-// 把三行清空，不顯示進度。
+// 大廳顯示三行文字，每行寫目標與狀態；已完成還沒領的任務旁邊
+// 顯示「領取 N 金幣」按鈕，已領取的寫「已領取」並藏起按鈕。
+// localStorage 讀不到時把三行清空、按鈕藏起，不顯示進度。
 function renderDailyQuests(date) {
     const texts = {
         play: '今日任務：打一局',
@@ -2129,11 +2139,67 @@ function renderDailyQuests(date) {
     const q = loadDailyQuests(date);
     for (const kind of DAILY_QUEST_KINDS) {
         const el = document.getElementById('daily-quest-' + kind);
-        if (!el) continue;
-        if (!q) { el.innerText = ''; continue; }
-        const done = kind === 'play' ? q.played : kind === 'win' ? q.won : q.vsAI;
-        el.innerText = `${texts[kind]}（${done ? '已完成' : '未完成'}）`;
+        const btn = document.getElementById('daily-quest-' + kind + '-claim');
+        if (!el && !btn) continue;
+        if (!q) {
+            if (el) el.innerText = '';
+            if (btn) btn.style.display = 'none';
+            continue;
+        }
+        const field = kind === 'play' ? 'played' : kind === 'win' ? 'won' : 'vsAI';
+        const done = q[field];
+        const claimed = !!(q.claimed && q.claimed[field]);
+        if (el) el.innerText = `${texts[kind]}（${claimed ? '已領取' : done ? '已完成' : '未完成'}）`;
+        if (btn) {
+            if (done && !claimed) {
+                btn.innerText = `領取 ${QUEST_REWARDS[field]} 金幣`;
+                btn.style.display = '';
+                btn.disabled = false;
+            } else {
+                btn.style.display = 'none';
+            }
+        }
     }
+}
+
+// 領取每日任務獎勵。questKey 是任務欄位名 'played' / 'won' / 'vsAI'。
+// 任務未完成、已領取、key 不合法、localStorage 不能用時回傳 false，
+// 不做任何事。成功時回傳領到的金幣數。
+// 順序：先加金幣並存回，成功後才標已領取並存回任務；金幣寫入失敗
+// 就不標已領取。任務獎勵不計入 AI 局每日上限，因為每個任務每天
+// 只能領一次。按鈕點下去先停用，重畫後會依狀態藏起或恢復。
+function claimDailyQuestReward(questKey, date) {
+    if (questKey !== 'played' && questKey !== 'won' && questKey !== 'vsAI') return false;
+    const q = loadDailyQuests(date);
+    if (!q) return false;
+    if (!q[questKey]) return false;
+    if (q.claimed && q.claimed[questKey]) return false;
+    const amount = QUEST_REWARDS[questKey];
+    const kind = questKey === 'played' ? 'play' : questKey === 'won' ? 'win' : 'ai';
+    const btn = document.getElementById('daily-quest-' + kind + '-claim');
+    if (btn) btn.disabled = true;
+    const c = loadCoins(date);
+    if (!c) {
+        renderDailyQuests(date);
+        return false;
+    }
+    c.balance += amount;
+    if (!saveCoins(c)) {
+        renderDailyQuests(date);
+        return false;
+    }
+    q.claimed[questKey] = true;
+    if (!saveDailyQuests(q)) {
+        // 任務存不回去就把金幣退回，避免之後重領造成重複發放。
+        c.balance -= amount;
+        saveCoins(c);
+        renderDailyQuests(date);
+        return false;
+    }
+    renderCoins(date);
+    renderDailyQuests(date);
+    showToast(`已領取 ${amount} 金幣`);
+    return amount;
 }
 
 // ---- 金幣系統，第一階段（製作人循環 37）----

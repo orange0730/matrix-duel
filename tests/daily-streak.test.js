@@ -152,8 +152,11 @@ check('localStorage 恢復後能正常標記',
 // 12. 文案與後端
 const block = script.slice(blockStart, blockEnd);
 check('沒有寫連勝', !/連勝/.test(block));
-check('沒有宣稱獎勵（註解不算，只檢查程式裡的顯示文字）',
-    !/獎勵|獎品|領取/.test(block.replace(/\/\/.*$/gm, '')));
+// 連續天數那段本身不宣稱獎勵（循環 41 的任務獎勵在每日任務段落，
+// 不在這裡，所以只檢查連續天數段落）。
+const streakBlock = script.slice(script.indexOf('const DAILY_STREAK_KEY'), script.indexOf('const DAILY_QUESTS_KEY'));
+check('連續天數那段沒有宣稱獎勵（註解不算，只檢查程式裡的顯示文字）',
+    !/獎勵|獎品|領取/.test(streakBlock.replace(/\/\/.*$/gm, '')));
 check('新文字沒有 emoji',
     !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test('今日對局：已完成，連續 3 天'));
 check('後端沒有為連續天數加東西',

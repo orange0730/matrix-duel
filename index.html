@@ -109,9 +109,18 @@
             <p class="ai-practice-note">只存在這台瀏覽器，清除瀏覽器資料就會歸零。</p>
             <button onclick="askClearAiPracticeRecords()" class="ai-practice-clear-btn" id="clear-ai-practice-btn">清除戰績</button>
             <p id="daily-game-status" class="daily-game-status">今日對局：還沒打</p>
-            <p id="daily-quest-play" class="daily-quest">今日任務：打一局（未完成）</p>
-            <p id="daily-quest-win" class="daily-quest">今日任務：贏一局（未完成）</p>
-            <p id="daily-quest-ai" class="daily-quest">今日任務：打一局電腦 AI（未完成）</p>
+            <div class="daily-quest-row">
+                <span id="daily-quest-play" class="daily-quest">今日任務：打一局（未完成）</span>
+                <button id="daily-quest-play-claim" class="daily-quest-claim" type="button" style="display:none" onclick="claimDailyQuestReward('played')">領取 10 金幣</button>
+            </div>
+            <div class="daily-quest-row">
+                <span id="daily-quest-win" class="daily-quest">今日任務：贏一局（未完成）</span>
+                <button id="daily-quest-win-claim" class="daily-quest-claim" type="button" style="display:none" onclick="claimDailyQuestReward('won')">領取 20 金幣</button>
+            </div>
+            <div class="daily-quest-row">
+                <span id="daily-quest-ai" class="daily-quest">今日任務：打一局電腦 AI（未完成）</span>
+                <button id="daily-quest-ai-claim" class="daily-quest-claim" type="button" style="display:none" onclick="claimDailyQuestReward('vsAI')">領取 5 金幣</button>
+            </div>
             <p id="coins-balance" class="coins-balance">金幣：0</p>
             <button onclick="openShop()" class="secondary-btn" id="coin-shop-btn" style="width: 100%; margin-bottom: 12px;">金幣商店</button>
             <p class="ai-practice-note">只存在這台瀏覽器，清除瀏覽器資料就會歸零。</p>

@@ -24,11 +24,12 @@ check('script.js 沒有 window.alert', !codeOnly.includes('window.alert'));
 const htmlCodeOnly = html.replace(/<!--[\s\S]*?-->/g, '');
 check('index.html 程式碼裡沒有 alert(（註解不算）', !htmlCodeOnly.includes('alert('));
 
-// 2. 共用 toast 只有一個定義，32 處呼叫都走它（1 定義 + 32 呼叫；
-// 循環 39 的商店共用裝備流程多了一個「已使用」提示，所以從 31 處變成 32 處）；
+// 2. 共用 toast 只有一個定義，33 處呼叫都走它（1 定義 + 33 呼叫；
+// 循環 39 的商店共用裝備流程多了一個「已使用」提示，所以從 31 處變成 32 處；
+// 循環 41 的任務獎勵領取多了一個「已領取」提示，所以從 32 處變成 33 處）；
 // 循環 38 的金幣商店加了 12 處提示）
 check('共用 toast 只有一個 showToast 定義', (codeOnly.match(/function showToast\(/g) || []).length === 1);
-check('showToast 呼叫共 32 處', (codeOnly.match(/showToast\(/g) || []).length === 33);
+check('showToast 呼叫共 33 處', (codeOnly.match(/showToast\(/g) || []).length === 34);
 check('hideToast 函式存在', codeOnly.includes('function hideToast()'));
 check('toast 幾秒後自動消失的秒數有定義', codeOnly.includes('TOAST_DURATION_MS'));
 

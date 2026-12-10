@@ -149,7 +149,8 @@ const lobbyEnd = script.indexOf('// ---- 動態看板匹配 ----', lobbyStart);
 eval('var socket = null;\nvar isGameOver = true;\nvar selectedPiece = null;\nvar controlsLocked = false;\n' +
     'function stopMatchmakingTimer() {}\nfunction stopClientTimer() {}\nfunction renderAiPracticeRecord() {}\n' +
     script.slice(lobbyStart, lobbyEnd));
-store = { 'matrix-duel-daily-game': '2026-12-07' };
+// 寫今天的日期（不要寫死某一天，寫死的那天過了就會失敗）。
+store = { 'matrix-duel-daily-game': getDailyGameDateString() };
 els['daily-game-status'].innerText = '';
 isGameOver = true;
 backToLobby();
